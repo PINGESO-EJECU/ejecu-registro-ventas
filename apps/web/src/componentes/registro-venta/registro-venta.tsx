@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useForm, useFieldArray } from "react-hook-form"
 import { useRegistroVenta } from "./use-registro-venta"
 import type { Entrada } from "./registro-venta.api"
@@ -28,11 +30,11 @@ export function RegistroVenta({
             <div key={campo.id} className="flex flex-wrap gap-2">
               <label>
                 UUID producto{" "}
-                <input required {...register(`productos.${i}.producto_id`)} />
+                <Input required {...register(`productos.${i}.producto_id`)} />
               </label>
               <label>
                 Cantidad{" "}
-                <input
+                <Input
                   type="number"
                   min="1"
                   max="1000000"
@@ -40,22 +42,22 @@ export function RegistroVenta({
                   {...register(`productos.${i}.cantidad`, { valueAsNumber: true })}
                 />
               </label>
-              <button
+              <Button
                 type="button"
                 disabled={fields.length === 1}
                 onClick={() => remove(i)}
               >
                 Quitar
-              </button>
+              </Button>
             </div>
           ))}
-          <button
+          <Button
             type="button"
             disabled={fields.length >= 100}
             onClick={() => append({ producto_id: "", cantidad: 1 })}
           >
             Agregar producto
-          </button>
+          </Button>
           <label>
             Medio de pago{" "}
             <select {...register("medio_pago")}>
@@ -66,9 +68,9 @@ export function RegistroVenta({
             </select>
           </label>
         </fieldset>
-        <button disabled={!puedeOperar || mutacion.isPending} type="submit">
+        <Button disabled={!puedeOperar || mutacion.isPending} type="submit">
           {pendiente ? "Reintentar misma venta" : "Registrar venta"}
-        </button>
+        </Button>
       </form>
       {mutacion.isError && <p role="alert">{mutacion.error.message}</p>}
       {mutacion.data && (

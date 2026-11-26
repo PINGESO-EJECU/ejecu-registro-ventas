@@ -23,15 +23,24 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with: { go-version-file: apps/api/go.mod }
+        with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
       - run: pnpm install --frozen-lockfile
       - run: cd apps/api && go mod verify
       - run: pnpm verify
-      - run: pnpm codegen && git diff --exit-code
+      - run: pnpm codegen && make clientes && git diff --exit-code
       - name: contrato compatible con main
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          git show origin/main:contracts/openapi.yaml > /tmp/base.yaml
-          go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR
+          if git cat-file -e "${BASE_SHA}:contracts/openapi.yaml"; then
+            git show "${BASE_SHA}:contracts/openapi.yaml" > /tmp/base.yaml
+            if [ -s /tmp/base.yaml ]; then
+              go run github.com/oasdiff/oasdiff@${OASDIFF_VERSION} breaking /tmp/base.yaml contracts/openapi.yaml --fail-on ERR
+            fi
+          fi
+      - run: pnpm test:e2e:api
+      - run: test -s coverage.out && test -s apps/web/coverage/lcov.info
+
       - uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -46,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with: { go-version-file: apps/api/go.mod }
+        with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITLEAKS_VERSION: 8.30.1
