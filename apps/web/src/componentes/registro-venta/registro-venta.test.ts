@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest"
+import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { handlers, productoDemo } from "../../mocks/handlers"
-import { clienteVentas, registrar, type Entrada } from "./registro-venta.api"
+import { clienteVentas, ErrorRegistroVenta, puedeCorregir, registrar, type Entrada } from "./registro-venta.api"
 
 const servidor = setupServer()
 const base = "http://ventas.test"
@@ -37,4 +38,73 @@ it("informa el error cuando el producto no existe", async () => {
       "compra",
     ),
   ).rejects.toThrow()
+})
+
+
+it.each([404, 422, 409])("permite corregir un rechazo inicial HTTP %i", async (estado) => {
+  servidor.use(
+    http.post(`${base}/api/ventas`, () =>
+      HttpResponse.json(
+        { title: estado === 409 ? "Stock insuficiente" : "Solicitud rechazada", status: estado },
+        { status: estado },
+      ),
+    ),
+  )
+  const error = await registrar(base, entrada, "rechazo").catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(ErrorRegistroVenta)
+  expect(puedeCorregir(error, false)).toBe(true)
+  expect(puedeCorregir(error, true)).toBe(false)
+})
+
+it.each([409, 500, 503])("conserva la clave ante un resultado incierto HTTP %i", async (estado) => {
+  servidor.use(
+    http.post(`${base}/api/ventas`, () =>
+      HttpResponse.json({ title: "Error", status: estado }, { status: estado }),
+    ),
+  )
+  const error = await registrar(base, entrada, "incierto").catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(ErrorRegistroVenta)
+  expect(puedeCorregir(error, false)).toBe(false)
+})
+
+it("conserva la clave ante un error de red", async () => {
+  servidor.use(http.post(`${base}/api/ventas`, () => HttpResponse.error()))
+  const error = await registrar(base, entrada, "red").catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(Error)
+  expect(puedeCorregir(error, false)).toBe(false)
+})
+
+it("registra dos productos con sus propios precios y conserva el reintento", async () => {
+  servidor.use(...handlers())
+  const lapiz = "44444444-4444-4444-8444-444444444444"
+  const productos = [
+    { producto_id: productoDemo, cantidad: 2 },
+    { producto_id: lapiz, cantidad: 3 },
+  ]
+  const venta = await registrar(base, { ...entrada, productos }, "varios")
+  expect(venta.total).toBe(4500)
+  expect(venta.detalles).toHaveLength(2)
+  expect(
+    (await registrar(base, { ...entrada, productos: [...productos].reverse() }, "varios")).id,
+  ).toBe(venta.id)
+  await expect(
+    registrar(base, { ...entrada, productos: [{ producto_id: lapiz, cantidad: 8 }] }, "exceso"),
+  ).rejects.toThrow("Stock insuficiente")
+  expect((await registrar(base, { ...entrada, productos: [{ producto_id: lapiz, cantidad: 7 }] }, "resto")).total).toBe(3500)
+})
+
+it("no consume stock de la primera línea si otra línea se rechaza", async () => {
+  servidor.use(...handlers())
+  await expect(registrar(base, {
+    ...entrada,
+    productos: [
+      { producto_id: productoDemo, cantidad: 2 },
+      { producto_id: "44444444-4444-4444-8444-444444444444", cantidad: 11 },
+    ],
+  }, "rechazada")).rejects.toThrow("Stock insuficiente")
+  const venta = await registrar(base, {
+    ...entrada,
+    productos: [{ producto_id: productoDemo, cantidad: 10 }],
+  }, "posterior")
+  expect(venta.total).toBe(15000)
 })

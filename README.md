@@ -228,3 +228,20 @@ El proyecto se encuentra en etapa de configuración y desarrollo inicial.
 **Grupo 9 — Registro de Venta**
 
 Proyecto desarrollado en el contexto de Desarrollo de Aplicaciones de Software (DAS).
+
+### Probar el protocolo individual de Stock (desarrollo)
+
+La configuración habitual de desarrollo conserva el mock por lote. Para probar
+el coordinador con el diario PostgreSQL y las rutas individuales del mock local:
+
+```powershell
+docker compose -f docker-compose.yaml -f docker-compose.dev.yaml -f docker-compose.stock-individual.dev.yaml up -d --build
+powershell -ExecutionPolicy Bypass -File .\scripts\probar-venta-dev.ps1
+```
+
+Se usa `STOCK_PROTOCOLO=individual` mediante el tercer archivo. El `.env` local
+no se reemplaza. Los dos primeros archivos siguen seleccionando `lote-simulado`.
+No cambiar de modo o de proveedor con ventas pendientes sin reconciliarlas.
+El mock no persiste su inventario ni sus claves al reiniciarse. No usarlo en
+producción. La integración con Productos real y la distinción de conflictos de
+Stock siguen pendientes; esta demostración no certifica la integración real.

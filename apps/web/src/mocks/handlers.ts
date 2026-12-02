@@ -1,9 +1,10 @@
 import { http, HttpResponse } from "msw"
 import type { components } from "../tipos"
+import { productosDemo } from "./productos-demo"
+export { productoDemo } from "./productos-demo"
 
 type Venta = components["schemas"]["Venta"]
 type Solicitud = components["schemas"]["Solicitud"]
-export const productoDemo = "33333333-3333-4333-8333-333333333333"
 
 function problema(status: number, title: string) {
   return HttpResponse.json(
@@ -18,7 +19,7 @@ function problema(status: number, title: string) {
 export function handlers() {
   const ventas = new Map<string, Venta>()
   const claves = new Map<string, { huella: string; venta: Venta }>()
-  let stock = 10
+  const inventario = new Map(productosDemo.map((p) => [p.id, { ...p }]))
   return [
     http.post("*/api/ventas", async ({ request }) => {
       const clave = request.headers.get("Idempotency-Key")
@@ -38,17 +39,35 @@ export function handlers() {
       ) {
         return problema(422, "Solicitud inválida")
       }
-      if (body.productos.some((p) => p.producto_id !== productoDemo))
-        return problema(404, "Producto desconocido")
-      const cantidad = body.productos.reduce((total, p) => total + p.cantidad, 0)
-      const huella = JSON.stringify([body.medio_pago, cantidad])
+      const agrupados = new Map<string, number>()
+      for (const item of body.productos) {
+        const cantidad = (agrupados.get(item.producto_id) ?? 0) + item.cantidad
+        if (cantidad > 1000000) return problema(422, "Solicitud inválida")
+        agrupados.set(item.producto_id, cantidad)
+      }
+      const items = [...agrupados].sort(([a], [b]) => a.localeCompare(b))
+      const huella = JSON.stringify([body.medio_pago, items])
       const previa = claves.get(clave)
       if (previa)
         return previa.huella === huella
           ? HttpResponse.json(previa.venta, { status: 201 })
           : problema(409, "Clave reutilizada con otros datos")
-      if (cantidad > stock) return problema(409, "Stock insuficiente")
-      const total = cantidad * 1500
+
+      const detalles: components["schemas"]["Detalle"][] = []
+      for (const [id, cantidad] of items) {
+        const producto = inventario.get(id)
+        if (!producto) return problema(404, "Producto desconocido")
+        if (cantidad > producto.stock) return problema(409, "Stock insuficiente")
+        detalles.push({
+          producto_id: id,
+          nombre: producto.nombre,
+          cantidad,
+          precio_unitario: producto.precioVenta,
+          costo_unitario: producto.costo,
+          subtotal: cantidad * producto.precioVenta,
+        })
+      }
+      const total = detalles.reduce((suma, detalle) => suma + detalle.subtotal, 0)
       const venta: Venta = {
         id: crypto.randomUUID(),
         vendedor_id: "22222222-2222-4222-8222-222222222222",
@@ -56,18 +75,13 @@ export function handlers() {
         medio_pago: body.medio_pago,
         estado: "confirmada",
         total,
-        detalles: [
-          {
-            producto_id: productoDemo,
-            nombre: "Cuaderno de prueba",
-            cantidad,
-            precio_unitario: 1500,
-            costo_unitario: 900,
-            subtotal: total,
-          },
-        ],
+        detalles,
       }
-      stock -= cantidad
+      // Validar todas las líneas antes de cambiar el inventario simulado.
+      for (const [id, cantidad] of items) {
+        const producto = inventario.get(id)!
+        producto.stock -= cantidad
+      }
       ventas.set(venta.id, venta)
       claves.set(clave, { huella, venta })
       return HttpResponse.json(venta, { status: 201 })

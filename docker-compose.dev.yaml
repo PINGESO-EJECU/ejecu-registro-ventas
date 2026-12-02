@@ -15,6 +15,7 @@ services:
       AUTH_AUDIENCE: registro-ventas
       PRODUCTOS_URL: http://mocks:8080
       STOCK_URL: http://mocks:8080
+      STOCK_PROTOCOLO: lote-simulado
       FRONTEND_URL: http://localhost:5140
     depends_on:
       mocks:

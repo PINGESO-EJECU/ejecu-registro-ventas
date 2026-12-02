@@ -22,9 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"registro-ventas/internal/api"
-	"registro-ventas/internal/clientes"
 	"registro-ventas/internal/service"
-	"registro-ventas/internal/store"
 )
 
 var version = "dev"
@@ -106,9 +104,13 @@ func main() {
 		slog.Error("JWKS no disponible")
 		os.Exit(1)
 	}
-	cliente := clientes.Nuevo(p, st)
+	servicio, e := nuevoServicio(db, p, st, env, os.Getenv("STOCK_PROTOCOLO"))
+	if e != nil {
+		slog.Error("protocolo de stock invalido", "variable", "STOCK_PROTOCOLO")
+		os.Exit(1)
+	}
 	mux := http.NewServeMux()
-	configurar(mux, env == "prod", service.Servicio{Datos: store.Store{Pool: db}, Productos: cliente, Stock: cliente}, api.Autenticacion{Llaves: llaves.Keyfunc, Emisor: issuer, Audiencia: aud, Origen: origen})
+	configurar(mux, env == "prod", servicio, api.Autenticacion{Llaves: llaves.Keyfunc, Emisor: issuer, Audiencia: aud, Origen: origen})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		c, fin := context.WithTimeout(r.Context(), 2*time.Second)

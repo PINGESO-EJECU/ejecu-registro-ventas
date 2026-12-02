@@ -6,7 +6,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY apps/web/package.json apps/web/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ apps/web/
-RUN pnpm --filter registro-ventas-web build
+ARG VITE_PRODUCTOS_DEMO=false
+RUN VITE_PRODUCTOS_DEMO=$VITE_PRODUCTOS_DEMO pnpm --filter registro-ventas-web build
 FROM --platform=$BUILDPLATFORM golang:1.26.5-alpine3.23@sha256:622e56dbc11a8cfe87cafa2331e9a201877271cbff918af53d3be315f3da88cc AS servidor
 WORKDIR /src
 COPY apps/web/spa-server/main.go .

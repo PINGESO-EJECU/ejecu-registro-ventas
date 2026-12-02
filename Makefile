@@ -11,3 +11,12 @@ clientes:
 
 migrate:
 	cd apps/api && go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir db/migrations postgres "$$DATABASE_URL" up
+
+# Contrato oficial separado del simulador histórico por lote.
+.PHONY: cliente-stock-oficial
+cliente-stock-oficial:
+	cd apps/api && $(OAPI_CODEGEN) -generate types,client -package stockoficial -o internal/clientes/stockoficial/client.gen.go ../../contracts/externos/stock-oficial.yaml
+
+.PHONY: cliente-productos-oficial
+cliente-productos-oficial:
+	cd apps/api && $(OAPI_CODEGEN) -generate types,client -package productosoficial -o internal/clientes/productosoficial/client.gen.go ../../contracts/externos/productos-oficial.yaml

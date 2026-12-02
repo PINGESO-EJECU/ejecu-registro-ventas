@@ -54,10 +54,24 @@ func (c Cliente) Obtener(ctx context.Context, id string) (service.Producto, erro
 	if r.StatusCode != 200 {
 		return p, service.ErrExterno
 	}
-	if e = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); e != nil {
+	// El contrato simulado exige los cuatro campos. Un campo ausente o null
+	// no puede interpretarse como precio cero o producto no vendible.
+	var respuesta struct {
+		Nombre   *string `json:"nombre"`
+		Precio   *int64  `json:"precio_venta"`
+		Costo    *int64  `json:"costo"`
+		Vendible *bool   `json:"vendible"`
+	}
+	if e = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&respuesta); e != nil ||
+		respuesta.Nombre == nil || strings.TrimSpace(*respuesta.Nombre) == "" ||
+		respuesta.Precio == nil || respuesta.Costo == nil || respuesta.Vendible == nil ||
+		*respuesta.Precio < 0 || *respuesta.Costo < 0 {
 		return p, service.ErrExterno
 	}
-	return p, nil
+	return service.Producto{
+		Nombre: *respuesta.Nombre, Precio: *respuesta.Precio,
+		Costo: *respuesta.Costo, Vendible: *respuesta.Vendible,
+	}, nil
 }
 func (c Cliente) Descontar(ctx context.Context, clave string, items []service.Item) error {
 	body := stock.DescontarJSONRequestBody{Productos: make([]stock.Item, 0, len(items))}
