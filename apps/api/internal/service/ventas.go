@@ -57,6 +57,7 @@ type Datos interface {
 	Estado(context.Context, Venta, string) (Venta, error)
 	PorID(context.Context, string) (Venta, error)
 	Listar(context.Context, int32, int32) ([]Venta, error)
+	Eliminar(context.Context, string) (Venta, error)
 }
 type Productos interface {
 	Obtener(context.Context, string) (Producto, error)
@@ -149,4 +150,7 @@ func (s Servicio) Crear(ctx context.Context, usuario, clave string, req Solicitu
 func (s Servicio) PorID(ctx context.Context, id string) (Venta, error) { return s.Datos.PorID(ctx, id) }
 func (s Servicio) Listar(ctx context.Context, lim, off int32) ([]Venta, error) {
 	return s.Datos.Listar(ctx, lim, off)
+}
+func (s Servicio) Eliminar(ctx context.Context, id string) (Venta, error) {
+	return s.Datos.Eliminar(ctx, id)
 }

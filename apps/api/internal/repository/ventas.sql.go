@@ -25,7 +25,7 @@ func (q *Queries) Auditar(ctx context.Context, arg AuditarParams) error {
 }
 
 const cambiarEstado = `-- name: CambiarEstado :one
-UPDATE ventas SET estado=$2 WHERE id=$1 AND estado='pendiente' RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total
+UPDATE ventas SET estado=$2 WHERE id=$1 AND estado='pendiente' RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado
 `
 
 type CambiarEstadoParams struct {
@@ -45,6 +45,7 @@ func (q *Queries) CambiarEstado(ctx context.Context, arg CambiarEstadoParams) (V
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.Eliminado,
 	)
 	return i, err
 }
@@ -78,7 +79,7 @@ func (q *Queries) CrearDetalle(ctx context.Context, arg CrearDetalleParams) erro
 
 const crearVenta = `-- name: CrearVenta :one
 INSERT INTO ventas(vendedor_id, clave, huella, medio_pago, total)
-VALUES($1,$2,$3,$4,$5) ON CONFLICT(vendedor_id,clave) DO NOTHING RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total
+VALUES($1,$2,$3,$4,$5) ON CONFLICT(vendedor_id,clave) DO NOTHING RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado
 `
 
 type CrearVentaParams struct {
@@ -107,6 +108,7 @@ func (q *Queries) CrearVenta(ctx context.Context, arg CrearVentaParams) (Venta, 
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.Eliminado,
 	)
 	return i, err
 }
@@ -143,8 +145,29 @@ func (q *Queries) Detalles(ctx context.Context, ventaID string) ([]DetallesVentu
 	return items, nil
 }
 
+const eliminar = `-- name: Eliminar :one
+DELETE FROM ventas WHERE id=$1 RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado
+`
+
+func (q *Queries) Eliminar(ctx context.Context, id string) (Venta, error) {
+	row := q.db.QueryRow(ctx, eliminar, id)
+	var i Venta
+	err := row.Scan(
+		&i.ID,
+		&i.VendedorID,
+		&i.Clave,
+		&i.Huella,
+		&i.Fecha,
+		&i.MedioPago,
+		&i.Estado,
+		&i.Total,
+		&i.Eliminado,
+	)
+	return i, err
+}
+
 const listar = `-- name: Listar :many
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE estado='confirmada' ORDER BY fecha DESC,id DESC LIMIT $1 OFFSET $2
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado FROM ventas WHERE estado='confirmada' ORDER BY fecha DESC,id DESC LIMIT $1 OFFSET $2
 `
 
 type ListarParams struct {
@@ -170,6 +193,7 @@ func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error)
 			&i.MedioPago,
 			&i.Estado,
 			&i.Total,
+			&i.Eliminado,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +206,7 @@ func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error)
 }
 
 const porClave = `-- name: PorClave :one
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE vendedor_id=$1 AND clave=$2
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado FROM ventas WHERE vendedor_id=$1 AND clave=$2
 `
 
 type PorClaveParams struct {
@@ -202,12 +226,13 @@ func (q *Queries) PorClave(ctx context.Context, arg PorClaveParams) (Venta, erro
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.Eliminado,
 	)
 	return i, err
 }
 
 const porID = `-- name: PorID :one
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE id=$1
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado FROM ventas WHERE id=$1
 `
 
 func (q *Queries) PorID(ctx context.Context, id string) (Venta, error) {
@@ -222,6 +247,7 @@ func (q *Queries) PorID(ctx context.Context, id string) (Venta, error) {
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.Eliminado,
 	)
 	return i, err
 }

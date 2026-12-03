@@ -8,6 +8,7 @@ CREATE TABLE ventas (
  medio_pago text NOT NULL CHECK (medio_pago IN ('efectivo','debito','credito','transferencia')),
  estado text NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','confirmada','rechazada')),
  total bigint NOT NULL CHECK (total >= 0),
+ eliminado bool NOT NULL DEFAULT false,
  UNIQUE(vendedor_id, clave)
 );
 CREATE TABLE detalles_venta (

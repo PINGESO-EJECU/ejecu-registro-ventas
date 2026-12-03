@@ -13,5 +13,7 @@ INSERT INTO detalles_venta(venta_id,producto_id,nombre,cantidad,precio_unitario,
 SELECT * FROM ventas WHERE estado='confirmada' ORDER BY fecha DESC,id DESC LIMIT $1 OFFSET $2;
 -- name: CambiarEstado :one
 UPDATE ventas SET estado=$2 WHERE id=$1 AND estado='pendiente' RETURNING *;
+-- name: Eliminar :one
+DELETE FROM ventas WHERE id=$1 RETURNING *;
 -- name: Auditar :exec
 INSERT INTO auditoria(venta_id,usuario_id,accion) VALUES($1,$2,$3);

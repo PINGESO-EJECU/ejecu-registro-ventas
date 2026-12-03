@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
 	"registro-ventas/internal/service"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 type Entrada struct {
@@ -62,5 +63,12 @@ func Registrar(a huma.API, s service.Servicio) {
 			return nil, problema(e)
 		}
 		return &Lista{v}, nil
+	})
+	huma.Register(a, huma.Operation{OperationID: "eliminar-venta", Method: http.MethodDelete, Path: "/api/ventas/{id}", Errors: []int{401, 403}, Security: []map[string][]string{{"sesion": {}}}}, func(ctx context.Context, in *Consulta) (*Salida, error) {
+		v, e := s.Eliminar(ctx, in.ID)
+		if e != nil {
+			return nil, problema(e)
+		}
+		return &Salida{v}, nil
 	})
 }

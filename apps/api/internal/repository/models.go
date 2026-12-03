@@ -35,4 +35,5 @@ type Venta struct {
 	MedioPago  string
 	Estado     string
 	Total      int64
+	Eliminado  bool
 }

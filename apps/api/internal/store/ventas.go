@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"registro-ventas/internal/repository"
 	"registro-ventas/internal/service"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Store struct{ Pool *pgxpool.Pool }
@@ -89,6 +90,22 @@ func (s Store) Crear(ctx context.Context, v service.Venta, k string) (service.Ve
 		return service.Venta{}, e
 	}
 	return v, tx.Commit(ctx)
+}
+func (s Store) Eliminar(ctx context.Context, id string) (service.Venta, error) {
+	q := repository.New(s.Pool)
+	r, e := q.PorID(ctx, id)
+	v, e := cargar(ctx, q, r)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return service.Venta{}, service.ErrNoExiste
+	}
+	if e != nil {
+		return service.Venta{}, e
+	}
+	r, e = q.Eliminar(ctx, id)
+	if e != nil {
+		return service.Venta{}, e
+	}
+	return v, nil
 }
 func (s Store) Estado(ctx context.Context, v service.Venta, estado string) (service.Venta, error) {
 	tx, e := s.Pool.Begin(ctx)
