@@ -2,7 +2,7 @@ module registro-ventas
 
 go 1.26.0
 
-toolchain go1.26.5
+toolchain go1.27.4
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.1
