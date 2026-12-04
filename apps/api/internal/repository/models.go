@@ -26,6 +26,14 @@ type DetallesVentum struct {
 	Subtotal       int64
 }
 
+type MovimientosStock struct {
+	VentaID      string
+	ProductoID   string
+	Cantidad     int32
+	Estado       string
+	MovimientoID string
+}
+
 type Venta struct {
 	ID         string
 	VendedorID string

@@ -9,7 +9,11 @@ import (
 	"registro-ventas/internal/service"
 )
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool *pgxpool.Pool
+	// Solo habilitar junto al coordinador de movimientos individuales.
+	MovimientosIndividuales bool
+}
 
 func cargar(ctx context.Context, q *repository.Queries, r repository.Venta) (service.Venta, error) {
 	ds, e := q.Detalles(ctx, r.ID)
@@ -79,6 +83,15 @@ func (s Store) Crear(ctx context.Context, v service.Venta, k string) (service.Ve
 		e = q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: r.ID, ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
 		if e != nil {
 			return service.Venta{}, e
+		}
+	}
+	if s.MovimientosIndividuales {
+		n, err := q.InicializarMovimientosStock(ctx, r.ID)
+		if err != nil {
+			return service.Venta{}, err
+		}
+		if n == 0 || n != int64(len(v.Detalles)) {
+			return service.Venta{}, service.ErrExterno
 		}
 	}
 	if e = q.Auditar(ctx, repository.AuditarParams{VentaID: r.ID, UsuarioID: v.VendedorID, Accion: "pendiente"}); e != nil {

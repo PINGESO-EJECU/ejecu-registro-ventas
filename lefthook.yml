@@ -11,7 +11,7 @@ pre-commit:
       glob: "*.go"
       run: node scripts/verificar-go.mjs
     secretos:
-      run: gitleaks protect --staged --redact --no-banner
+      run: pnpm exec gitleaks git --staged --redact --no-banner
 pre-push:
   parallel: true
   commands:
