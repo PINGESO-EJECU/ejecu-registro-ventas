@@ -228,3 +228,58 @@ El proyecto se encuentra en etapa de configuración y desarrollo inicial.
 **Grupo 9 — Registro de Venta**
 
 Proyecto desarrollado en el contexto de Desarrollo de Aplicaciones de Software (DAS).
+
+### Probar el protocolo individual de Stock (desarrollo)
+
+La configuración habitual de desarrollo conserva el mock por lote. Para probar
+el coordinador con el diario PostgreSQL y las rutas individuales del mock local:
+
+```powershell
+docker compose -f docker-compose.yaml -f docker-compose.dev.yaml -f docker-compose.stock-individual.dev.yaml up -d --build
+powershell -ExecutionPolicy Bypass -File .\scripts\probar-venta-dev.ps1
+```
+
+Se usa `STOCK_PROTOCOLO=individual` mediante el tercer archivo. El `.env` local
+no se reemplaza. Los dos primeros archivos siguen seleccionando `lote-simulado`.
+No cambiar de modo o de proveedor con ventas pendientes sin reconciliarlas.
+El simulador persiste su inventario y sus claves en PostgreSQL. No usarlo en
+producción. La integración con Productos real y la distinción de conflictos de
+Stock siguen pendientes; esta demostración no certifica la integración real.
+
+En ambos modos de desarrollo, abre [Iniciar sesión](http://localhost:5140/sesion-dev).
+El navegador pasa por el servicio local del puerto 5142 y vuelve a la aplicación.
+El selector incluye el cuaderno y el lápiz de prueba al registrar o editar ventas.
+
+### Editar y borrar ventas
+
+Aplica las migraciones de Goose hasta `00004_cambios_stock.sql` antes de iniciar la API.
+El listado muestra las ventas confirmadas con el permiso `ventas:consultar`.
+El lápiz y la papelera requieren `ventas:operar`. Tanto `PUT` como `DELETE` en
+`/api/ventas/{id}` requieren la cabecera `X-Venta-Version` con el campo `version`
+devuelto por la consulta. Ante un conflicto, actualiza el listado y revisa los cambios.
+
+El PUT recibe `{"productos":[{"producto_id":"UUID","cantidad":2}]}`.
+Reemplaza el detalle, conserva los precios y costos de los productos que siguen
+en la venta y consulta los de los nuevos. La edición se audita con el usuario
+que la realizó. El DELETE es permanente y elimina en cascada los detalles,
+la auditoría y el diario local. Solo se reserva el par vendedor y clave del
+registro original para impedir que un reintento lo vuelva a crear.
+
+En ambos modos se usa POST /api/v1/movimientos para cambiar el stock.
+Se descuentan solo los aumentos y luego se devuelven las reducciones.
+Al borrar se devuelve todo el detalle vigente antes de eliminar la venta.
+El diario cambios_stock guarda las claves y el progreso. Si se pierde una
+respuesta, el listado muestra el cambio pendiente. El mismo usuario puede
+reintentarlo sin cambiar los productos. Un rechazo definitivo por falta de
+stock revierte las salidas adicionales. Un 409 ambiguo queda pendiente.
+
+En Docker local el saldo aparece sobre el formulario. Al actualizar desde
+el simulador anterior, el saldo inicial de cada producto se calcula una vez
+como el máximo entre cero y diez menos las unidades confirmadas. El saldo
+anterior en memoria no se puede recuperar. Revisa las operaciones pendientes
+antes de actualizar. Los reinicios posteriores conservan la tabla inventario_dev.
+Los datos de prueba insertados directamente por SQL después de la inicialización
+no pasan por Stock. Usa el formulario o la API para registrar ventas.
+
+Para actualizar, reconstruye todos los servicios usando los mismos archivos
+de Compose con los que levantaste el entorno. No borres el volumen de datos.

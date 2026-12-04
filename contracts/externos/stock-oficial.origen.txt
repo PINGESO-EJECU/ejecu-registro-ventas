@@ -1,0 +1,1 @@
+https://raw.githubusercontent.com/PINGESO-EJECU/stock_pingeso/6cda0e5eef0e7345c6ed6aa03208b3b6a1f49bfd/contracts/openapi.yaml

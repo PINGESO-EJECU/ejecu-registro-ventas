@@ -1,0 +1,6 @@
+# Overlay opcional: prueba del protocolo individual contra el mock local.
+# Usar despues de docker-compose.dev.yaml. No usar en produccion.
+services:
+  backend:
+    environment:
+      STOCK_PROTOCOLO: individual

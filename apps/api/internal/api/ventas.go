@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
 	"registro-ventas/internal/service"
 )
 
@@ -32,7 +34,7 @@ func problema(e error) error {
 		return huma.Error422UnprocessableEntity(e.Error())
 	case errors.Is(e, service.ErrNoExiste):
 		return huma.Error404NotFound(e.Error())
-	case errors.Is(e, service.ErrConflicto), errors.Is(e, service.ErrStock):
+	case errors.Is(e, service.ErrPendiente), errors.Is(e, service.ErrCambio), errors.Is(e, service.ErrBorrada), errors.Is(e, service.ErrConflicto), errors.Is(e, service.ErrStock):
 		return huma.Error409Conflict(e.Error())
 	case errors.Is(e, service.ErrExterno):
 		return huma.Error503ServiceUnavailable(e.Error())
@@ -40,8 +42,13 @@ func problema(e error) error {
 		return huma.Error500InternalServerError("error interno")
 	}
 }
-func Registrar(a huma.API, s service.Servicio) {
-	huma.Register(a, huma.Operation{OperationID: "crear-venta", Method: http.MethodPost, Path: "/api/ventas", DefaultStatus: 201, Errors: []int{401, 403, 404, 409, 422, 503}, Security: []map[string][]string{{"sesion": {}}}}, func(ctx context.Context, in *Entrada) (*Salida, error) {
+func Registrar(a huma.API, s service.Servicio, auth Autenticacion) {
+	registrarCambios(a, s, auth)
+	crear := auth.proteger(a, "ventas:operar", huma.Operation{
+		OperationID: "crear-venta", Method: http.MethodPost, Path: "/api/ventas",
+		DefaultStatus: http.StatusCreated, Errors: []int{401, 403, 404, 409, 422, 503},
+	})
+	huma.Register(a, crear, func(ctx context.Context, in *Entrada) (*Salida, error) {
 		u, _ := ctx.Value(claveUsuario{}).(string)
 		v, e := s.Crear(ctx, u, in.Clave, in.Body)
 		if e != nil {
@@ -49,18 +56,74 @@ func Registrar(a huma.API, s service.Servicio) {
 		}
 		return &Salida{v}, nil
 	})
-	huma.Register(a, huma.Operation{OperationID: "consultar-venta", Method: http.MethodGet, Path: "/api/ventas/{id}", Errors: []int{401, 403, 404}, Security: []map[string][]string{{"sesion": {}}}}, func(ctx context.Context, in *Consulta) (*Salida, error) {
+	consultar := auth.proteger(a, "ventas:consultar", huma.Operation{
+		OperationID: "consultar-venta", Method: http.MethodGet, Path: "/api/ventas/{id}",
+		Errors: []int{401, 403, 404},
+	})
+	huma.Register(a, consultar, func(ctx context.Context, in *Consulta) (*Salida, error) {
 		v, e := s.PorID(ctx, in.ID)
 		if e != nil {
 			return nil, problema(e)
 		}
 		return &Salida{v}, nil
 	})
-	huma.Register(a, huma.Operation{OperationID: "listar-ventas", Method: http.MethodGet, Path: "/api/ventas", Errors: []int{401, 403}, Security: []map[string][]string{{"sesion": {}}}}, func(ctx context.Context, in *Paginacion) (*Lista, error) {
+	listar := auth.proteger(a, "ventas:consultar", huma.Operation{
+		OperationID: "listar-ventas", Method: http.MethodGet, Path: "/api/ventas",
+		Errors: []int{401, 403},
+	})
+	huma.Register(a, listar, func(ctx context.Context, in *Paginacion) (*Lista, error) {
 		v, e := s.Listar(ctx, in.Limite, in.Desplazamiento)
 		if e != nil {
 			return nil, problema(e)
 		}
 		return &Lista{v}, nil
+	})
+}
+
+type Cambio struct {
+	ID      string `path:"id" format:"uuid"`
+	Version string `header:"X-Venta-Version" required:"true" minLength:"1"`
+}
+type Edicion struct {
+	Productos []service.Item `json:"productos" minItems:"1" maxItems:"100"`
+}
+type EditarEntrada struct {
+	Cambio
+	Body Edicion
+}
+type Precio struct {
+	Nombre string `json:"nombre"`
+	Precio int64  `json:"precio_venta"`
+}
+type PrecioSalida struct{ Body Precio }
+
+func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
+	op := func(id, method, path string) huma.Operation {
+		return auth.proteger(a, "ventas:operar", huma.Operation{OperationID: id, Method: method, Path: path, Errors: []int{401, 403, 404, 409, 422, 503}})
+	}
+	huma.Register(a, op("precio-producto", http.MethodGet, "/api/ventas/productos/{id}"), func(ctx context.Context, in *Consulta) (*PrecioSalida, error) {
+		p, e := s.Productos.Obtener(ctx, in.ID)
+		if e != nil {
+			return nil, problema(e)
+		}
+		if !p.Vendible || p.Precio < 0 {
+			return nil, problema(service.ErrInvalido)
+		}
+		return &PrecioSalida{Precio{p.Nombre, p.Precio}}, nil
+	})
+	huma.Register(a, op("editar-venta", http.MethodPut, "/api/ventas/{id}"), func(ctx context.Context, in *EditarEntrada) (*Salida, error) {
+		u, _ := ctx.Value(claveUsuario{}).(string)
+		v, e := s.Editar(ctx, in.ID, u, in.Version, in.Body.Productos)
+		if e != nil {
+			return nil, problema(e)
+		}
+		return &Salida{v}, nil
+	})
+	huma.Register(a, op("borrar-venta", http.MethodDelete, "/api/ventas/{id}"), func(ctx context.Context, in *Cambio) (*struct{}, error) {
+		u, _ := ctx.Value(claveUsuario{}).(string)
+		if e := s.Borrar(ctx, in.ID, u, in.Version); e != nil {
+			return nil, problema(e)
+		}
+		return nil, nil
 	})
 }
