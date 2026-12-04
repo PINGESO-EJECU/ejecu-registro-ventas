@@ -35,29 +35,21 @@ func cargar(ctx context.Context, tx pgx.Tx, r repository.Venta) (service.Venta, 
 	return v, nil
 }
 func (s Store) PorClave(ctx context.Context, u, k string) (service.Venta, error) {
-	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return service.Venta{}, err
-	}
-	defer tx.Rollback(ctx)
-	q := repository.New(tx)
-	r, e := q.PorClave(ctx, repository.PorClaveParams{VendedorID: u, Clave: k})
-	if errors.Is(e, pgx.ErrNoRows) {
-		return service.Venta{}, service.ErrNoExiste
-	}
-	if e != nil {
-		return service.Venta{}, e
-	}
-	return cargar(ctx, tx, r)
+	return s.leerVenta(ctx, func(q *repository.Queries) (repository.Venta, error) {
+		return q.PorClave(ctx, repository.PorClaveParams{VendedorID: u, Clave: k})
+	})
 }
 func (s Store) PorID(ctx context.Context, id string) (service.Venta, error) {
+	return s.leerVenta(ctx, func(q *repository.Queries) (repository.Venta, error) { return q.PorID(ctx, id) })
+}
+func (s Store) leerVenta(ctx context.Context, buscar func(*repository.Queries) (repository.Venta, error)) (service.Venta, error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return service.Venta{}, err
 	}
 	defer tx.Rollback(ctx)
 	q := repository.New(tx)
-	r, e := q.PorID(ctx, id)
+	r, e := buscar(q)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return service.Venta{}, service.ErrNoExiste
 	}

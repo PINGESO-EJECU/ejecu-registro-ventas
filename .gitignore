@@ -33,3 +33,6 @@ Thumbs.db
 # Secrets
 *.pem
 *.key
+
+/coverage.out
+/coverage-sonar.out

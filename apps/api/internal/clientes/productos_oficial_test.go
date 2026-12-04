@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
+
 	"testing"
 
 	"registro-ventas/internal/service"
@@ -30,7 +30,7 @@ func TestProductosOficial(t *testing.T) {
 		{"caido", 503, `{}`, service.ErrExterno, service.FichaProducto{}},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
-			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s := transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != "GET" || r.URL.Path != "/api/productos/"+id || r.Header.Get("Authorization") != "Bearer prueba" || r.Header.Get("X-Request-Id") != "req-prueba" {
 					t.Error("solicitud incompatible")
 				}
@@ -38,9 +38,11 @@ func TestProductosOficial(t *testing.T) {
 				w.WriteHeader(c.status)
 				fmt.Fprint(w, c.body)
 			}))
-			defer s.Close()
+
 			ctx := ConCredencial(t.Context(), Credencial{JWT: "prueba", RequestID: "req-prueba"})
-			f, err := NuevoProductosOficial(s.URL).ObtenerFicha(ctx, id)
+			cliente := NuevoProductosOficial(urlPrueba)
+			cliente.cliente.Client = s
+			f, err := cliente.ObtenerFicha(ctx, id)
 			if !errors.Is(err, c.esperado) || f != c.ficha {
 				t.Fatalf("ficha=%+v err=%v", f, err)
 			}

@@ -10,7 +10,8 @@ export default defineConfig(({ command }) => ({
   test: {
     coverage: {
       provider: "v8",
-      include: ["src/componentes/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.d.ts", "src/tipos.ts", "src/components/ui/**"],
       reporter: [
         "text",
         ["lcov", { projectRoot: fileURLToPath(new URL("../../", import.meta.url)) }],

@@ -16,46 +16,33 @@ function problema(status: number, title: string) {
   )
 }
 
+function agrupar(body: Solicitud | null, clave: string | null, actual?: Venta) {
+  if (
+    (!actual && (!clave || clave.length > 128)) ||
+    !body ||
+    !["efectivo", "debito", "credito", "transferencia"].includes(body.medio_pago) ||
+    !Array.isArray(body.productos) ||
+    !body.productos.length ||
+    body.productos.length > 100 ||
+    body.productos.some(
+      (p) => !p || !Number.isInteger(p.cantidad) || p.cantidad < 1 || p.cantidad > 1000000,
+    )
+  ) {
+    return null
+  }
+  const agrupados = new Map<string, number>()
+  for (const item of body.productos) {
+    const cantidad = (agrupados.get(item.producto_id) ?? 0) + item.cantidad
+    if (cantidad > 1000000) return null
+    agrupados.set(item.producto_id, cantidad)
+  }
+  return [...agrupados].sort(([a], [b]) => a.localeCompare(b))
+}
 export function handlers() {
   const ventas = new Map<string, Venta>()
   const claves = new Map<string, { huella: string; venta: Venta }>()
   const inventario = new Map(productosDemo.map((p) => [p.id, { ...p }]))
-  const guardar = async (request: Request, id?: string) => {
-    const clave = request.headers.get("Idempotency-Key")
-    const body = (await request.json().catch(() => null)) as Solicitud | null
-    const actual = id ? ventas.get(id) : undefined
-    if (id && !actual) return problema(404, "Venta desconocida")
-    if (actual && request.headers.get("X-Venta-Version") !== actual.version)
-      return problema(409, "Actualiza el listado")
-    if (body && actual) body.medio_pago = actual.medio_pago as Solicitud["medio_pago"]
-    if (
-      (!actual && (!clave || clave.length > 128)) ||
-      !body ||
-      !["efectivo", "debito", "credito", "transferencia"].includes(body.medio_pago) ||
-      !Array.isArray(body.productos) ||
-      !body.productos.length ||
-      body.productos.length > 100 ||
-      body.productos.some(
-        (p) => !p || !Number.isInteger(p.cantidad) || p.cantidad < 1 || p.cantidad > 1000000,
-      )
-    ) {
-      return problema(422, "Solicitud inválida")
-    }
-    const agrupados = new Map<string, number>()
-    for (const item of body.productos) {
-      const cantidad = (agrupados.get(item.producto_id) ?? 0) + item.cantidad
-      if (cantidad > 1000000) return problema(422, "Solicitud inválida")
-      agrupados.set(item.producto_id, cantidad)
-    }
-    const items = [...agrupados].sort(([a], [b]) => a.localeCompare(b))
-    const huella = JSON.stringify([body.medio_pago, items])
-    const previa = !actual && clave ? claves.get(clave) : undefined
-    if (previa && !ventas.has(previa.venta.id)) return problema(409, "Venta eliminada")
-    if (previa)
-      return previa.huella === huella
-        ? HttpResponse.json(previa.venta, { status: 201 })
-        : problema(409, "Clave reutilizada con otros datos")
-
+  function calcularDetalles(items: [string, number][], actual?: Venta) {
     const detalles: components["schemas"]["Detalle"][] = []
     for (const [id, cantidad] of items) {
       const producto = inventario.get(id)
@@ -71,6 +58,31 @@ export function handlers() {
         subtotal: cantidad * producto.precioVenta,
       })
     }
+    return detalles
+  }
+  function respuestaPrevia(clave: string, huella: string) {
+    const previa = claves.get(clave)
+    if (previa && !ventas.has(previa.venta.id)) return problema(409, "Venta eliminada")
+    if (previa)
+      return previa.huella === huella
+        ? HttpResponse.json(previa.venta, { status: 201 })
+        : problema(409, "Clave reutilizada con otros datos")
+  }
+  const guardar = async (request: Request, id?: string) => {
+    const clave = request.headers.get("Idempotency-Key")
+    const body = (await request.json().catch(() => null)) as Solicitud | null
+    const actual = id ? ventas.get(id) : undefined
+    if (id && !actual) return problema(404, "Venta desconocida")
+    if (actual && request.headers.get("X-Venta-Version") !== actual.version)
+      return problema(409, "Actualiza el listado")
+    if (body && actual) body.medio_pago = actual.medio_pago as Solicitud["medio_pago"]
+    const items = agrupar(body, clave, actual)
+    if (!body || !items) return problema(422, "Solicitud inválida")
+    const huella = JSON.stringify([body.medio_pago, items])
+    const previa = actual ? undefined : respuestaPrevia(clave!, huella)
+    if (previa) return previa
+    const detalles = calcularDetalles(items, actual)
+    if (!Array.isArray(detalles)) return detalles
     const total = detalles.reduce((suma, detalle) => suma + detalle.subtotal, 0)
     for (const d of actual?.detalles ?? []) inventario.get(d.producto_id)!.stock += d.cantidad
     for (const [id, cantidad] of items) inventario.get(id)!.stock -= cantidad

@@ -283,3 +283,22 @@ no pasan por Stock. Usa el formulario o la API para registrar ventas.
 
 Para actualizar, reconstruye todos los servicios usando los mismos archivos
 de Compose con los que levantaste el entorno. No borres el volumen de datos.
+
+### Cobertura y duplicación
+
+Ejecuta `pnpm coverage:local` desde la raíz para probar Go y la web sin Docker.
+El comando conserva el perfil original de Go en `coverage.out` y prepara
+`coverage-sonar.out` con rutas relativas al repositorio y una entrada por bloque.
+El reporte web es `apps/web/coverage/lcov.info`.
+
+CI también ejecuta las pruebas con PostgreSQL. Antes del análisis de SonarQube,
+`node scripts/cobertura.mjs` comprueba que la cobertura combinada estimada
+alcance el 60 %. Suma las líneas de Go y las líneas y ramas de LCOV.
+El porcentaje oficial y la duplicación se consultan en SonarQube. Su análisis
+puede identificar otras líneas ejecutables. El control de calidad del servidor
+sigue activo.
+
+Los tests se identifican por sus sufijos. Los clientes OpenAPI generados y
+los tipos generados de TypeScript quedan fuera del análisis, al igual que el
+repositorio SQLC y los componentes UI ya excluidos. Los adaptadores escritos
+a mano, el almacenamiento, los formularios y los simuladores web se miden.

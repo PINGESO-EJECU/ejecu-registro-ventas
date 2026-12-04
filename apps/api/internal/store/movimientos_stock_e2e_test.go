@@ -16,6 +16,38 @@ import (
 
 func TestDiarioStockPostgreSQL(t *testing.T) {
 	ctx := t.Context()
+	s, s2 := abrirInstancias(t)
+	detalle := service.Detalle{ProductoID: "33333333-3333-4333-8333-333333333333", Nombre: "Cuaderno", Cantidad: 2, PrecioUnitario: 1500, CostoUnitario: 900, Subtotal: 3000}
+	venta := service.Venta{VendedorID: "22222222-2222-4222-8222-222222222222", Huella: "prueba", MedioPago: "debito", Total: 3000, Detalles: []service.Detalle{detalle}}
+	v, err := s.Crear(ctx, venta, "diario-e2e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repetida, err := s.Crear(ctx, venta, "diario-e2e")
+	if err != nil || repetida.ID != v.ID {
+		t.Fatalf("creacion repetida: %v, %v", repetida.ID, err)
+	}
+	clave := "venta-" + v.ID
+	simularInterrupcion(t, s, s2, clave, detalle)
+	recuperarMovimiento(t, s2, clave)
+	verificarReversa(t, s, clave)
+	legado := Store{Pool: s.Pool}
+	anterior, err := legado.Crear(ctx, venta, "venta-lote-e2e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.ConVenta(ctx, "venta-"+anterior.ID, func(d service.DiarioVenta) error {
+		_, err := d.Movimientos(ctx)
+		return err
+	})
+	if !errors.Is(err, service.ErrExterno) {
+		t.Fatalf("venta anterior no debe recibir diario automaticamente: %v", err)
+	}
+}
+
+func abrirInstancias(t *testing.T) (Store, Store) {
+	t.Helper()
+	ctx := t.Context()
 	pg, err := postgres.Run(ctx, "postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f", postgres.BasicWaitStrategies())
 	testcontainers.CleanupContainer(t, pg)
 	if err != nil {
@@ -36,7 +68,7 @@ func TestDiarioStockPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
 	sqlDB := stdlib.OpenDBFromPool(db)
 	if err := goose.SetDialect("postgres"); err != nil {
 		t.Fatal(err)
@@ -51,21 +83,16 @@ func TestDiarioStockPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db2.Close()
+	t.Cleanup(db2.Close)
 	s := Store{Pool: db, MovimientosIndividuales: true}
 	s2 := Store{Pool: db2, MovimientosIndividuales: true}
-	detalle := service.Detalle{ProductoID: "33333333-3333-4333-8333-333333333333", Nombre: "Cuaderno", Cantidad: 2, PrecioUnitario: 1500, CostoUnitario: 900, Subtotal: 3000}
-	venta := service.Venta{VendedorID: "22222222-2222-4222-8222-222222222222", Huella: "prueba", MedioPago: "debito", Total: 3000, Detalles: []service.Detalle{detalle}}
-	v, err := s.Crear(ctx, venta, "diario-e2e")
-	if err != nil {
-		t.Fatal(err)
-	}
-	repetida, err := s.Crear(ctx, venta, "diario-e2e")
-	if err != nil || repetida.ID != v.ID {
-		t.Fatalf("creacion repetida: %v, %v", repetida.ID, err)
-	}
-	clave := "venta-" + v.ID
-	err = s.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
+	return s, s2
+}
+
+func simularInterrupcion(t *testing.T, s, s2 Store, clave string, detalle service.Detalle) {
+	t.Helper()
+	ctx := t.Context()
+	err := s.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
 		ms, err := d.Movimientos(ctx)
 		if err != nil {
 			return err
@@ -95,8 +122,13 @@ func TestDiarioStockPostgreSQL(t *testing.T) {
 	if !errors.Is(err, service.ErrExterno) {
 		t.Fatalf("fallo simulado: %v", err)
 	}
+}
+
+func recuperarMovimiento(t *testing.T, s2 Store, clave string) {
+	t.Helper()
+	ctx := t.Context()
 	// Otra instancia debe leer lo que se guardó, incluso después del fallo.
-	err = s2.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
+	err := s2.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
 		ms, err := d.Movimientos(ctx)
 		if err != nil {
 			return err
@@ -123,7 +155,12 @@ func TestDiarioStockPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
+}
+
+func verificarReversa(t *testing.T, s Store, clave string) {
+	t.Helper()
+	ctx := t.Context()
+	err := s.ConVenta(ctx, clave, func(d service.DiarioVenta) error {
 		ms, err := d.Movimientos(ctx)
 		if err != nil {
 			return err
@@ -135,17 +172,5 @@ func TestDiarioStockPostgreSQL(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	legado := Store{Pool: db}
-	anterior, err := legado.Crear(ctx, venta, "venta-lote-e2e")
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = s.ConVenta(ctx, "venta-"+anterior.ID, func(d service.DiarioVenta) error {
-		_, err := d.Movimientos(ctx)
-		return err
-	})
-	if !errors.Is(err, service.ErrExterno) {
-		t.Fatalf("venta anterior no debe recibir diario automaticamente: %v", err)
 	}
 }

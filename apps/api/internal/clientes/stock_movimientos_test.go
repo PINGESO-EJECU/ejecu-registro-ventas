@@ -31,7 +31,7 @@ func TestStockOficialSalidaYReversa(t *testing.T) {
 	clave := "venta-" + ventaPruebaStock + ":salida:" + productoPruebaStock
 	claveReversa := "venta-" + ventaPruebaStock + ":reversa:" + productoPruebaStock
 	llamadas := make(chan solicitudMovimiento, 3)
-	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	servidor := transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/api/v1/movimientos" || r.Header.Get("Authorization") != "Bearer prueba" || r.Header.Get("X-Request-Id") != "req-prueba" || r.Header.Get("Content-Type") != "application/json" {
 			t.Error("solicitud incorrecta")
 			w.WriteHeader(400)
@@ -43,23 +43,16 @@ func TestStockOficialSalidaYReversa(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if s.ProductoID != productoPruebaStock || s.Cantidad != 2 {
-			t.Error("producto o cantidad incorrectos")
-		}
-		if s.Tipo == "salida" && (r.Header.Get("Idempotency-Key") != clave || s.Referencia != ventaPruebaStock || s.Motivo != "Registro de venta") {
-			t.Error("salida incorrecta")
-		}
-		if s.Tipo == "entrada" && (r.Header.Get("Idempotency-Key") != claveReversa || s.Referencia != movimientoPruebaStock || s.Motivo != "Compensacion de venta") {
-			t.Error("reversa incorrecta")
-		}
+		verificarMovimiento(t, s, r.Header.Get("Idempotency-Key"), clave, claveReversa)
 		llamadas <- s
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(respuestaMovimiento(s))
 	}))
-	defer servidor.Close()
+
 	ctx := ConCredencial(context.Background(), Credencial{JWT: "prueba", RequestID: "req-prueba"})
-	c := NuevoStockMovimientos(servidor.URL)
+	c := NuevoStockMovimientos(urlPrueba)
+	c.cliente.Client = servidor
 	for i := 0; i < 2; i++ {
 		id, err := c.Salida(ctx, clave, "venta-"+ventaPruebaStock, productoPruebaStock, 2)
 		if err != nil || id != movimientoPruebaStock {
@@ -90,12 +83,13 @@ func TestStockOficialRespuestasInciertas(t *testing.T) {
 		{"sin_contenido", 204, ``}, {"respuesta_invalida", 201, `{}`},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
-			servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			servidor := transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(caso.estado)
 				_, _ = w.Write([]byte(caso.cuerpo))
 			}))
-			defer servidor.Close()
-			c := NuevoStockMovimientos(servidor.URL)
+
+			c := NuevoStockMovimientos(urlPrueba)
+			c.cliente.Client = servidor
 			id, err := c.Salida(context.Background(), "clave-prueba", "venta-"+ventaPruebaStock, productoPruebaStock, 2)
 			if id != "" || !errors.Is(err, service.ErrExterno) {
 				t.Fatalf("id=%q error=%v", id, err)
@@ -134,9 +128,10 @@ func TestStockOficialValidaRespuesta(t *testing.T) {
 }
 
 func TestStockOficialNoEnviaDatosInvalidos(t *testing.T) {
-	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("no debio enviar peticion"); w.WriteHeader(500) }))
-	defer servidor.Close()
-	c := NuevoStockMovimientos(servidor.URL)
+	servidor := transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("no debio enviar peticion"); w.WriteHeader(500) }))
+
+	c := NuevoStockMovimientos(urlPrueba)
+	c.cliente.Client = servidor
 	for _, caso := range []struct {
 		clave, venta, producto string
 		cantidad               int32
@@ -192,5 +187,18 @@ func TestMovimientosDeEdicion(t *testing.T) {
 		if !errors.Is(err, tc.err) || (err == nil && id != movimientoPruebaStock) {
 			t.Fatal(id, err)
 		}
+	}
+}
+
+func verificarMovimiento(t *testing.T, s solicitudMovimiento, recibida, clave, claveReversa string) {
+	t.Helper()
+	if s.ProductoID != productoPruebaStock || s.Cantidad != 2 {
+		t.Error("producto o cantidad incorrectos")
+	}
+	if s.Tipo == "salida" && (recibida != clave || s.Referencia != ventaPruebaStock || s.Motivo != "Registro de venta") {
+		t.Error("salida incorrecta")
+	}
+	if s.Tipo == "entrada" && (recibida != claveReversa || s.Referencia != movimientoPruebaStock || s.Motivo != "Compensacion de venta") {
+		t.Error("reversa incorrecta")
 	}
 }

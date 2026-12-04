@@ -27,7 +27,7 @@ export async function registrar(urlBase: string, body: Entrada, clave: string) {
     body,
     params: { header: { "Idempotency-Key": clave } },
   })
-  if (error || !data || data.estado !== "confirmada") {
+  if (error || data?.estado !== "confirmada") {
     const estado = response.status
     const stockInsuficiente =
       estado === 409 &&

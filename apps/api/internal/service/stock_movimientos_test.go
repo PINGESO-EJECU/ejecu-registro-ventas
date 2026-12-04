@@ -174,3 +174,28 @@ func TestMovimientosDiarioInconsistente(t *testing.T) {
 		t.Fatal(p.llamadas)
 	}
 }
+
+func TestDiarioInconsistenteNoTocaStock(t *testing.T) {
+	for _, estado := range []string{"desconocido", salidaAplicada, reversaIncierta, salidaIncierta} {
+		c, d, p, items := prepararMovimientos()
+		d.filas[0].Estado = estado
+		d.filas[1].Estado = salidaRechazada
+		if err := c.Descontar(t.Context(), "venta-1", items); !errors.Is(err, ErrExterno) || len(p.llamadas) != 0 {
+			t.Fatal(estado, err)
+		}
+	}
+}
+
+func TestFalloDiarioDetieneCompensacion(t *testing.T) {
+	for _, estado := range []string{salidaIncierta, salidaRechazada, reversaIncierta, reversaAplicada} {
+		c, d, p, items := prepararMovimientos()
+		p.rechazar = "b"
+		d.fallaEstado = estado
+		if err := c.Descontar(t.Context(), "venta-1", items); !errors.Is(err, ErrExterno) {
+			t.Fatal(estado, err)
+		}
+		if len(p.salidas) > 1 || len(p.reversas) > 1 {
+			t.Fatal(p)
+		}
+	}
+}
