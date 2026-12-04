@@ -26,7 +26,7 @@ func (auth Autenticacion) proteger(a huma.API, permiso string, op huma.Operation
 	op.Extensions = map[string]any{"x-permiso": permiso}
 	op.Middlewares = huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
 		r, _ := humago.Unwrap(ctx)
-		if r.Method == http.MethodPost && r.Header.Get("Origin") != "" && r.Header.Get("Origin") != auth.Origen {
+		if r.Method != http.MethodGet && r.Header.Get("Origin") != "" && r.Header.Get("Origin") != auth.Origen {
 			_ = huma.WriteErr(a, ctx, http.StatusForbidden, "Origen no permitido")
 			return
 		}

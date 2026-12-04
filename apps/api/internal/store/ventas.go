@@ -24,10 +24,16 @@ func cargar(ctx context.Context, q *repository.Queries, r repository.Venta) (ser
 	for _, d := range ds {
 		v.Detalles = append(v.Detalles, service.Detalle{ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
 	}
+	v.Version = v.Revision()
 	return v, nil
 }
 func (s Store) PorClave(ctx context.Context, u, k string) (service.Venta, error) {
-	q := repository.New(s.Pool)
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return service.Venta{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := repository.New(tx)
 	r, e := q.PorClave(ctx, repository.PorClaveParams{VendedorID: u, Clave: k})
 	if errors.Is(e, pgx.ErrNoRows) {
 		return service.Venta{}, service.ErrNoExiste
@@ -38,7 +44,12 @@ func (s Store) PorClave(ctx context.Context, u, k string) (service.Venta, error)
 	return cargar(ctx, q, r)
 }
 func (s Store) PorID(ctx context.Context, id string) (service.Venta, error) {
-	q := repository.New(s.Pool)
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return service.Venta{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := repository.New(tx)
 	r, e := q.PorID(ctx, id)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return service.Venta{}, service.ErrNoExiste
@@ -49,7 +60,12 @@ func (s Store) PorID(ctx context.Context, id string) (service.Venta, error) {
 	return cargar(ctx, q, r)
 }
 func (s Store) Listar(ctx context.Context, lim, off int32) ([]service.Venta, error) {
-	q := repository.New(s.Pool)
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	q := repository.New(tx)
 	rs, e := q.Listar(ctx, repository.ListarParams{Limit: lim, Offset: off})
 	if e != nil {
 		return nil, e
@@ -79,11 +95,15 @@ func (s Store) Crear(ctx context.Context, v service.Venta, k string) (service.Ve
 	if e != nil {
 		return service.Venta{}, e
 	}
-	for _, d := range v.Detalles {
-		e = q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: r.ID, ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
-		if e != nil {
-			return service.Venta{}, e
-		}
+	var borrada bool
+	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM claves_eliminadas WHERE vendedor_id=$1 AND clave=$2)", v.VendedorID, k).Scan(&borrada); e != nil {
+		return service.Venta{}, e
+	}
+	if borrada {
+		return service.Venta{}, service.ErrBorrada
+	}
+	if e = guardarDetalles(ctx, q, r.ID, v); e != nil {
+		return service.Venta{}, e
 	}
 	if s.MovimientosIndividuales {
 		n, err := q.InicializarMovimientosStock(ctx, r.ID)
@@ -133,4 +153,69 @@ func (s Store) Estado(ctx context.Context, v service.Venta, estado string) (serv
 		return service.Venta{}, e
 	}
 	return v, tx.Commit(ctx)
+}
+
+func guardarDetalles(ctx context.Context, q *repository.Queries, id string, v service.Venta) error {
+	for _, d := range v.Detalles {
+		e := q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: id, ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
+		if e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func bloquear(ctx context.Context, tx pgx.Tx, id, version string) error {
+	var estado string
+	err := tx.QueryRow(ctx, "SELECT estado FROM ventas WHERE id=$1 FOR UPDATE", id).Scan(&estado)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.ErrNoExiste
+	}
+	if err != nil {
+		return err
+	}
+	if estado != "confirmada" {
+		return service.ErrCambio
+	}
+	actual, err := cargar(ctx, repository.New(tx), repository.Venta{ID: id})
+	if err != nil {
+		return err
+	}
+	if actual.Version != version {
+		return service.ErrCambio
+	}
+	return nil
+}
+
+func (s Store) Editar(ctx context.Context, v service.Venta, usuario string) (service.Venta, error) {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := bloquear(ctx, tx, v.ID, v.Version); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE ventas SET total=$2 WHERE id=$1", v.ID, v.Total); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM detalles_venta WHERE venta_id=$1", v.ID); err != nil {
+			return err
+		}
+		q := repository.New(tx)
+		if err := guardarDetalles(ctx, q, v.ID, v); err != nil {
+			return err
+		}
+		return q.Auditar(ctx, repository.AuditarParams{VentaID: v.ID, UsuarioID: usuario, Accion: "editada"})
+	})
+	v.Version = v.Revision()
+	return v, err
+}
+
+func (s Store) Borrar(ctx context.Context, id, version string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := bloquear(ctx, tx, id, version); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `WITH eliminada AS (
+ DELETE FROM ventas WHERE id=$1 RETURNING vendedor_id,clave
+ ) INSERT INTO claves_eliminadas (vendedor_id,clave) SELECT vendedor_id,clave FROM eliminada`, id)
+		return err
+	})
 }

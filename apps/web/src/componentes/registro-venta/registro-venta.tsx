@@ -1,3 +1,4 @@
+import { ListaVentas } from "./lista-ventas"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useForm, useFieldArray, useWatch } from "react-hook-form"
@@ -166,6 +167,14 @@ export function RegistroVenta({
           <strong>Total confirmado: {formatoPesos.format(mutacion.data.total)}</strong>
         </section>
       )}
+      <ListaVentas urlBase={urlBase} productos={productos} puedeOperar={puedeOperar}
+        alCambiar={(id) => {
+          if (mutacion.data?.id === id) {
+            reset()
+            mutacion.reset()
+          }
+        }}
+      />
     </main>
   )
 }

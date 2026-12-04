@@ -75,6 +75,7 @@ func TestVentaE2E(t *testing.T) {
 	configurar(mux, false, service.Servicio{Datos: store.Store{Pool: db}, Productos: c, Stock: c}, auth)
 	server := httptest.NewServer(registrarSolicitudes(mux))
 	defer server.Close()
+	version := ""
 	pedir := func(metodo, path, body string, esperado int, destino any) {
 		t.Helper()
 		r, err := http.NewRequestWithContext(ctx, metodo, server.URL+path, strings.NewReader(body))
@@ -84,6 +85,7 @@ func TestVentaE2E(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+token)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "venta-e2e")
+		r.Header.Set("X-Venta-Version", version)
 		resp, err := server.Client().Do(r)
 		if err != nil {
 			t.Fatal(err)
@@ -109,5 +111,29 @@ func TestVentaE2E(t *testing.T) {
 	if venta.ID == "" || venta.Estado != "confirmada" || venta.Total != 3000 || len(venta.Detalles) != 1 ||
 		repetida.ID != venta.ID || consultada.ID != venta.ID || len(lista) != 1 || lista[0].ID != venta.ID || descuentos.Load() != 1 {
 		t.Fatalf("Venta inconsistente: %+v, repetida=%s, consultada=%s, lista=%v, descuentos=%d", venta, repetida.ID, consultada.ID, lista, descuentos.Load())
+	}
+
+	path := "/api/ventas/" + venta.ID
+	version = venta.Version
+	// Simula el diario de una salida individual para verificar las tres cascadas.
+	if _, err := db.Exec(ctx, "INSERT INTO movimientos_stock (venta_id,producto_id,cantidad,estado,movimiento_id) VALUES ($1,$2,2,'aplicada','original')", venta.ID, venta.Detalles[0].ProductoID); err != nil {
+		t.Fatal(err)
+	}
+	var editada service.Venta
+	pedir("PUT", path, `{"productos":[{"producto_id":"33333333-3333-4333-8333-333333333333","cantidad":3}]}`, 200, &editada)
+	if editada.Total != 4500 || editada.Version == version {
+		t.Fatal(editada)
+	}
+	pedir("DELETE", path, "", 409, nil)
+	version = editada.Version
+	pedir("DELETE", path, "", 204, nil)
+	pedir("GET", path, "", 404, nil)
+	pedir("POST", "/api/ventas", cuerpoVenta, 409, nil)
+	var restos int
+	err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM detalles_venta WHERE venta_id=$1)
+ + (SELECT count(*) FROM auditoria WHERE venta_id=$1)
+ + (SELECT count(*) FROM movimientos_stock WHERE venta_id=$1)`, venta.ID).Scan(&restos)
+	if err != nil || restos != 0 || descuentos.Load() != 1 {
+		t.Fatalf("restos=%d descuentos=%d error=%v", restos, descuentos.Load(), err)
 	}
 }

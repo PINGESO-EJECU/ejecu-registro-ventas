@@ -245,3 +245,22 @@ No cambiar de modo o de proveedor con ventas pendientes sin reconciliarlas.
 El mock no persiste su inventario ni sus claves al reiniciarse. No usarlo en
 producción. La integración con Productos real y la distinción de conflictos de
 Stock siguen pendientes; esta demostración no certifica la integración real.
+
+### Editar y borrar ventas
+
+Aplica las migraciones de Goose hasta `00003_cambios_ventas.sql` antes de iniciar la API.
+El listado muestra las ventas confirmadas con el permiso `ventas:consultar`.
+El lápiz y la papelera requieren `ventas:operar`. Tanto `PUT` como `DELETE` en
+`/api/ventas/{id}` requieren la cabecera `X-Venta-Version` con el campo `version`
+devuelto por la consulta. Ante un conflicto, actualiza el listado y revisa los cambios.
+
+El PUT recibe `{"productos":[{"producto_id":"UUID","cantidad":2}]}`.
+Reemplaza el detalle, conserva los precios y costos de los productos que siguen
+en la venta y consulta los de los nuevos. La edición se audita con el usuario
+que la realizó. El DELETE es permanente y elimina en cascada los detalles,
+la auditoría y el diario local. Solo se reserva el par vendedor y clave del
+registro original para impedir que un reintento lo vuelva a crear.
+
+Estas acciones corrigen el registro de ventas. No modifican el inventario externo.
+El diario local conserva las salidas originales durante la edición. Si corresponde
+una devolución o salida adicional, debe gestionarse por separado en Stock.

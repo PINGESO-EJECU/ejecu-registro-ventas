@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { handlers, productoDemo } from "../../mocks/handlers"
-import { clienteVentas, ErrorRegistroVenta, puedeCorregir, registrar, type Entrada } from "./registro-venta.api"
+import { cambiarVenta, clienteVentas, ErrorRegistroVenta, puedeCorregir, registrar, type Entrada } from "./registro-venta.api"
 
 const servidor = setupServer()
 const base = "http://ventas.test"
@@ -107,4 +107,17 @@ it("no consume stock de la primera línea si otra línea se rechaza", async () =
     productos: [{ producto_id: productoDemo, cantidad: 10 }],
   }, "posterior")
   expect(venta.total).toBe(15000)
+})
+
+it("edita cantidades, rechaza cambios obsoletos y elimina la venta", async () => {
+  servidor.use(...handlers())
+  const venta = await registrar(base, entrada, "original")
+  const listar = async () => (await clienteVentas(base).GET("/api/ventas")).data!
+  await cambiarVenta(base, venta, [{ producto_id: productoDemo, cantidad: 3 }])
+  const [editada] = await listar()
+  expect(editada.total).toBe(4500)
+  await expect(cambiarVenta(base, venta)).rejects.toThrow()
+  await cambiarVenta(base, editada)
+  expect(await listar()).toEqual([])
+  await expect(registrar(base, entrada, "original")).rejects.toThrow()
 })
