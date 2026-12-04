@@ -4,7 +4,9 @@ package clientes
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"registro-ventas/internal/service"
@@ -60,17 +62,21 @@ func (c Cliente) Obtener(ctx context.Context, id string) (service.Producto, erro
 	if r.StatusCode != 200 {
 		return p, service.ErrExterno
 	}
-	if e = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&p); e != nil {
+	var dto struct { Nombre string `json:"nombre"`; Precio int64 `json:"precio_venta"`; Costo int64 `json:"costo_unitario"`; Vendible bool `json:"permite_venta"` }
+	if e = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&dto); e != nil {
 		return p, service.ErrExterno
 	}
+	p = service.Producto{Nombre: dto.Nombre, Precio: dto.Precio, Costo: dto.Costo, Vendible: dto.Vendible}
 	return p, nil
 }
-func (c Cliente) Descontar(ctx context.Context, clave string, items []service.Item) error {
-	b, e := json.Marshal(map[string]any{"productos": items})
+func (c Cliente) Mover(ctx context.Context, clave, tipo string, item service.Item, ventaID string) error {
+	b, e := json.Marshal(map[string]any{"producto_id": item.ProductoID, "tipo": tipo, "cantidad": item.Cantidad, "motivo": "Ajuste de venta " + ventaID, "referencia": ventaID})
 	if e != nil {
 		return e
 	}
-	r, e := c.llamar(ctx, "POST", c.StockURL+"/api/stock/salidas", clave, b)
+	h := sha256.Sum256([]byte(clave + ":" + ventaID + ":" + tipo + ":" + item.ProductoID))
+	claveMovimiento := "venta-" + hex.EncodeToString(h[:20])
+	r, e := c.llamar(ctx, "POST", c.StockURL+"/api/v1/movimientos", claveMovimiento, b)
 	if e != nil {
 		return e
 	}
@@ -78,7 +84,7 @@ func (c Cliente) Descontar(ctx context.Context, clave string, items []service.It
 	if r.StatusCode == 409 {
 		return service.ErrStock
 	}
-	if r.StatusCode != 200 && r.StatusCode != 201 && r.StatusCode != 204 {
+	if r.StatusCode != 201 {
 		return service.ErrExterno
 	}
 	return nil

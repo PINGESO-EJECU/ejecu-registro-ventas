@@ -138,3 +138,29 @@ func (s Store) Estado(ctx context.Context, v service.Venta, estado string) (serv
 	}
 	return v, tx.Commit(ctx)
 }
+
+func (s Store) Actualizar(ctx context.Context, id string, preparar func(service.Venta) (service.Venta, error)) (service.Venta, error) {
+	tx, e := s.Pool.Begin(ctx)
+	if e != nil { return service.Venta{}, e }
+	defer tx.Rollback(ctx)
+	q := repository.New(tx)
+	r, e := q.BloquearVenta(ctx, id)
+	if errors.Is(e, pgx.ErrNoRows) { return service.Venta{}, service.ErrNoExiste }
+	if e != nil { return service.Venta{}, e }
+	anterior, e := cargar(ctx, q, r)
+	if e != nil { return service.Venta{}, e }
+	nueva, e := preparar(anterior)
+	if e != nil { return service.Venta{}, e }
+	if nueva.Huella == anterior.Huella { return anterior, tx.Commit(ctx) }
+	r, e = q.ActualizarVenta(ctx, repository.ActualizarVentaParams{ID: id, MedioPago: nueva.MedioPago, Total: nueva.Total, Huella: nueva.Huella})
+	if errors.Is(e, pgx.ErrNoRows) { return service.Venta{}, service.ErrConflicto }
+	if e != nil { return service.Venta{}, e }
+	if e = q.EliminarDetalles(ctx, id); e != nil { return service.Venta{}, e }
+	for _, d := range nueva.Detalles {
+		if e = q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: id, ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal}); e != nil { return service.Venta{}, e }
+	}
+	if e = q.Auditar(ctx, repository.AuditarParams{VentaID: id, UsuarioID: nueva.EditadoPor, Accion: "editada"}); e != nil { return service.Venta{}, e }
+	nueva, e = cargar(ctx, q, r)
+	if e != nil { return service.Venta{}, e }
+	return nueva, tx.Commit(ctx)
+}

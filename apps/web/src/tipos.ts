@@ -28,7 +28,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["consultar-venta"];
-        put?: never;
+        put: operations["editar-venta"];
         post?: never;
         delete: operations["eliminar-venta"];
         options?: never;
@@ -416,6 +416,30 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+        };
+    };
+    "editar-venta": {
+        parameters: {
+            query?: never;
+            header: { "Idempotency-Key": string };
+            path: { id: string };
+            cookie?: never;
+        };
+        requestBody: {
+            content: { "application/json": components["schemas"]["Solicitud"] };
+        };
+        responses: {
+            200: {
+                headers: { [name: string]: unknown };
+                content: { "application/json": components["schemas"]["Venta"] };
+            };
+            401: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            403: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            404: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            409: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            422: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            500: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
+            503: { headers: { [name: string]: unknown }; content: { "application/problem+json": components["schemas"]["ErrorModel"] } };
         };
     };
 }

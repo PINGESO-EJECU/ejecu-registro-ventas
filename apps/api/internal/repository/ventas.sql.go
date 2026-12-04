@@ -251,3 +251,34 @@ func (q *Queries) PorID(ctx context.Context, id string) (Venta, error) {
 	)
 	return i, err
 }
+
+const bloquearVenta = `SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado FROM ventas WHERE id=$1 AND eliminado=false FOR UPDATE`
+
+func (q *Queries) BloquearVenta(ctx context.Context, id string) (Venta, error) {
+	row := q.db.QueryRow(ctx, bloquearVenta, id)
+	var i Venta
+	err := row.Scan(&i.ID, &i.VendedorID, &i.Clave, &i.Huella, &i.Fecha, &i.MedioPago, &i.Estado, &i.Total, &i.Eliminado)
+	return i, err
+}
+
+const actualizarVenta = `UPDATE ventas SET medio_pago=$2,total=$3,huella=$4 WHERE id=$1 AND estado='confirmada' RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, eliminado`
+
+type ActualizarVentaParams struct {
+	ID, MedioPago string
+	Total int64
+	Huella string
+}
+
+func (q *Queries) ActualizarVenta(ctx context.Context, arg ActualizarVentaParams) (Venta, error) {
+	row := q.db.QueryRow(ctx, actualizarVenta, arg.ID, arg.MedioPago, arg.Total, arg.Huella)
+	var i Venta
+	err := row.Scan(&i.ID, &i.VendedorID, &i.Clave, &i.Huella, &i.Fecha, &i.MedioPago, &i.Estado, &i.Total, &i.Eliminado)
+	return i, err
+}
+
+const eliminarDetalles = `DELETE FROM detalles_venta WHERE venta_id=$1`
+
+func (q *Queries) EliminarDetalles(ctx context.Context, ventaID string) error {
+	_, err := q.db.Exec(ctx, eliminarDetalles, ventaID)
+	return err
+}

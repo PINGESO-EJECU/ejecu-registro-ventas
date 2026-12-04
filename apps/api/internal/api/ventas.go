@@ -13,6 +13,11 @@ type Entrada struct {
 	Clave string `header:"Idempotency-Key" required:"true" minLength:"1" maxLength:"128"`
 	Body  service.Solicitud
 }
+type Edicion struct {
+	ID string `path:"id" format:"uuid"`
+	Clave string `header:"Idempotency-Key" required:"true" minLength:"8" maxLength:"128"`
+	Body service.Solicitud
+}
 type Salida struct{ Body service.Venta }
 type Consulta struct {
 	ID string `path:"id" format:"uuid"`
@@ -69,6 +74,12 @@ func Registrar(a huma.API, s service.Servicio) {
 		if e != nil {
 			return nil, problema(e)
 		}
+		return &Salida{v}, nil
+	})
+	huma.Register(a, huma.Operation{OperationID: "editar-venta", Method: http.MethodPut, Path: "/api/ventas/{id}", Errors: []int{401, 403, 404, 409, 422, 503}, Security: []map[string][]string{{"sesion": {}}}}, func(ctx context.Context, in *Edicion) (*Salida, error) {
+		u, _ := ctx.Value(claveUsuario{}).(string)
+		v, e := s.Editar(ctx, in.ID, u, in.Clave, in.Body)
+		if e != nil { return nil, problema(e) }
 		return &Salida{v}, nil
 	})
 }

@@ -44,6 +44,7 @@ type Venta struct {
 	Total      int64     `json:"total"`
 	Detalles   []Detalle `json:"detalles"`
 	Huella     string    `json:"-"`
+	EditadoPor string    `json:"-"`
 }
 type Producto struct {
 	Nombre   string `json:"nombre"`
@@ -58,12 +59,13 @@ type Datos interface {
 	PorID(context.Context, string) (Venta, error)
 	Listar(context.Context, int32, int32) ([]Venta, error)
 	Eliminar(context.Context, string) (Venta, error)
+	Actualizar(context.Context, string, func(Venta) (Venta, error)) (Venta, error)
 }
 type Productos interface {
 	Obtener(context.Context, string) (Producto, error)
 }
 type Stock interface {
-	Descontar(context.Context, string, []Item) error
+	Mover(context.Context, string, string, Item, string) error
 }
 type Servicio struct {
 	Datos     Datos
@@ -134,8 +136,20 @@ func (s Servicio) Crear(ctx context.Context, usuario, clave string, req Solicitu
 		return Venta{}, ErrStock
 	}
 	// La clave de Stock es estable incluso si se pierde la respuesta HTTP.
-	err = s.Stock.Descontar(ctx, "venta-"+v.ID, req.Productos)
+	aplicados := make([]Item, 0, len(req.Productos))
+	for _, item := range req.Productos {
+		err = s.Stock.Mover(ctx, "venta-"+v.ID, "salida", item, v.ID)
+		if err != nil {
+			break
+		}
+		aplicados = append(aplicados, item)
+	}
 	if errors.Is(err, ErrStock) {
+		compensacionError := false
+		for i := len(aplicados)-1; i >= 0; i-- {
+			if e := s.Stock.Mover(ctx, "venta-"+v.ID+"-rollback", "entrada", aplicados[i], v.ID); e != nil { compensacionError = true }
+		}
+		if compensacionError { return Venta{}, ErrExterno }
 		_, e := s.Datos.Estado(ctx, v, "rechazada")
 		if e != nil {
 			return Venta{}, e
@@ -147,7 +161,158 @@ func (s Servicio) Crear(ctx context.Context, usuario, clave string, req Solicitu
 	}
 	return s.Datos.Estado(ctx, v, "confirmada")
 }
-func (s Servicio) PorID(ctx context.Context, id string) (Venta, error) { return s.Datos.PorID(ctx, id) }
+func (s Servicio) Editar(ctx context.Context, id, usuario, clave string, req Solicitud) (Venta, error) {
+	productos, err := normalizarSolicitud(&req, clave)
+	if err != nil {
+		return Venta{}, err
+	}
+	b, err := json.Marshal(req)
+	if err != nil {
+		return Venta{}, err
+	}
+	h := sha256.Sum256(b)
+	huella := hex.EncodeToString(h[:])
+	return s.Datos.Actualizar(ctx, id, func(anterior Venta) (Venta, error) {
+		if anterior.Estado != "confirmada" {
+			return Venta{}, ErrConflicto
+		}
+		if anterior.Huella == huella {
+			return anterior, nil
+		}
+		porID := make(map[string]Detalle, len(anterior.Detalles))
+		for _, d := range anterior.Detalles {
+			porID[d.ProductoID] = d
+		}
+		nueva := Venta{ID: anterior.ID, VendedorID: anterior.VendedorID, Fecha: anterior.Fecha, Estado: anterior.Estado, MedioPago: req.MedioPago, Huella: huella, EditadoPor: usuario, Detalles: make([]Detalle, 0, len(productos))}
+		for _, i := range productos {
+			d, existe := porID[i.ProductoID]
+			if !existe {
+				p, e := s.Productos.Obtener(ctx, i.ProductoID)
+				if e != nil {
+					return Venta{}, e
+				}
+				if !p.Vendible || p.Precio < 0 || p.Costo < 0 {
+					return Venta{}, ErrInvalido
+				}
+				d = Detalle{ProductoID: i.ProductoID, Nombre: p.Nombre, PrecioUnitario: p.Precio, CostoUnitario: p.Costo}
+			}
+			if d.PrecioUnitario > math.MaxInt64/int64(i.Cantidad) {
+				return Venta{}, ErrInvalido
+			}
+			d.Cantidad = i.Cantidad
+			d.Subtotal = d.PrecioUnitario * int64(i.Cantidad)
+			if nueva.Total > math.MaxInt64-d.Subtotal {
+				return Venta{}, ErrInvalido
+			}
+			nueva.Total += d.Subtotal
+			nueva.Detalles = append(nueva.Detalles, d)
+		}
+		anteriores := cantidades(anterior.Detalles)
+		despues := cantidades(nueva.Detalles)
+		orden := clavesCantidad(anteriores, despues)
+		sort.Slice(orden, func(i, j int) bool {
+			deltaI := despues[orden[i]] - anteriores[orden[i]]
+			deltaJ := despues[orden[j]] - anteriores[orden[j]]
+			if (deltaI > 0) != (deltaJ > 0) {
+				return deltaI > 0
+			}
+			return orden[i] < orden[j]
+		})
+		type movimientoAplicado struct {
+			tipo string
+			item Item
+		}
+		aplicados := make([]movimientoAplicado, 0)
+		for _, productoID := range orden {
+			delta := despues[productoID] - anteriores[productoID]
+			if delta == 0 {
+				continue
+			}
+			tipo := "salida"
+			if delta < 0 {
+				tipo = "entrada"
+				delta = -delta
+			}
+			if delta > 1000000 {
+				return Venta{}, ErrInvalido
+			}
+			item := Item{ProductoID: productoID, Cantidad: int32(delta)}
+			if e := s.Stock.Mover(ctx, "edicion-"+clave, tipo, item, anterior.ID); e != nil {
+				if errors.Is(e, ErrStock) {
+					compensacionError := false
+					for i := len(aplicados) - 1; i >= 0; i-- {
+						inverso := "entrada"
+						if aplicados[i].tipo == "entrada" {
+							inverso = "salida"
+						}
+						if ce := s.Stock.Mover(ctx, "edicion-"+clave+"-rollback", inverso, aplicados[i].item, anterior.ID); ce != nil {
+							compensacionError = true
+						}
+					}
+					if compensacionError {
+						return Venta{}, ErrExterno
+					}
+				}
+				return Venta{}, e
+			}
+			aplicados = append(aplicados, movimientoAplicado{tipo, item})
+		}
+		return nueva, nil
+	})
+}
+
+func normalizarSolicitud(req *Solicitud, clave string) ([]Item, error) {
+	if len(clave) < 8 || len(clave) > 128 {
+		return nil, ErrInvalido
+	}
+	if len(req.Productos) == 0 || len(req.Productos) > 100 {
+		return nil, ErrInvalido
+	}
+	switch req.MedioPago {
+	case "efectivo", "debito", "credito", "transferencia":
+	default:
+		return nil, ErrInvalido
+	}
+	agrupados := map[string]int64{}
+	for _, i := range req.Productos {
+		if i.Cantidad <= 0 || i.Cantidad > 1000000 {
+			return nil, ErrInvalido
+		}
+		agrupados[i.ProductoID] += int64(i.Cantidad)
+		if agrupados[i.ProductoID] > 1000000 {
+			return nil, ErrInvalido
+		}
+	}
+	items := make([]Item, 0, len(agrupados))
+	for id, n := range agrupados {
+		items = append(items, Item{id, int32(n)})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].ProductoID < items[j].ProductoID })
+	req.Productos = items
+	return items, nil
+}
+func cantidades(ds []Detalle) map[string]int64 {
+	m := map[string]int64{}
+	for _, d := range ds {
+		m[d.ProductoID] = int64(d.Cantidad)
+	}
+	return m
+}
+func clavesCantidad(ms ...map[string]int64) []string {
+	set := map[string]bool{}
+	for _, m := range ms {
+		for k := range m {
+			set[k] = true
+		}
+	}
+	r := make([]string, 0, len(set))
+	for k := range set {
+		r = append(r, k)
+	}
+	sort.Strings(r)
+	return r
+}
+	func (s Servicio) PorID(ctx context.Context, id string) (Venta, error) { return s.Datos.PorID(ctx, id) }
 func (s Servicio) Listar(ctx context.Context, lim, off int32) ([]Venta, error) {
 	return s.Datos.Listar(ctx, lim, off)
 }

@@ -135,8 +135,19 @@ func main() {
 			mux.ServeHTTP(rw, r)
 			return
 		}
-		if r.Method == http.MethodPost && r.Header.Get("Origin") != "" && r.Header.Get("Origin") != origen {
-			problema(rw, 403)
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if origin != origen {
+				problema(rw, 403)
+				return
+			}
+			rw.Header().Set("Access-Control-Allow-Origin", origen)
+			rw.Header().Set("Access-Control-Allow-Credentials", "true")
+			rw.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+			rw.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			rw.Header().Add("Vary", "Origin")
+		}
+		if r.Method == http.MethodOptions {
+			rw.WriteHeader(http.StatusNoContent)
 			return
 		}
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -161,7 +172,7 @@ func main() {
 			return
 		}
 		permiso := "ventas:consultar"
-		if r.Method == http.MethodPost {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
 			permiso = "ventas:operar"
 		}
 		permisos, _ := claims["permisos"].([]any)
