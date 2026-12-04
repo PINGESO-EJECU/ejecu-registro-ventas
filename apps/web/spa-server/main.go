@@ -19,6 +19,13 @@ func main() {
 	proxy := httputil.NewSingleHostReverseProxy(u)
 	mux := http.NewServeMux()
 	mux.Handle("/api/", proxy)
+	if os.Getenv("SESION_DEV") == "true" {
+		mux.Handle("GET /inventario-dev", httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "mocks:8080"}))
+		mux.HandleFunc("GET /sesion-dev", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "http://localhost:5142/sesion-dev", http.StatusSeeOther)
+		})
+	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join("/srv", filepath.Clean("/"+r.URL.Path))

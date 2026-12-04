@@ -68,6 +68,8 @@ func TestAcceso(t *testing.T) {
 		}{
 			{"GET", "/api/ventas", rol.listar}, {"GET", "/api/ventas/" + vendedor, rol.detalle},
 			{"POST", "/api/ventas", rol.crear},
+			{"PUT", "/api/ventas/" + vendedor, rol.crear},
+			{"DELETE", "/api/ventas/" + vendedor, rol.crear},
 		} {
 			t.Run(rol.nombre+"/"+ruta.metodo+ruta.path, func(t *testing.T) {
 				r := httptest.NewRequest(ruta.metodo, ruta.path, strings.NewReader("{}"))

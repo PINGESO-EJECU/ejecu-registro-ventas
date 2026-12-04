@@ -51,3 +51,19 @@ export async function registrar(urlBase: string, body: Entrada, clave: string) {
   }
   return data
 }
+
+export type Venta = Awaited<ReturnType<typeof registrar>>
+
+export async function cambiarVenta(
+  urlBase: string,
+  venta: Venta,
+  productos?: Entrada["productos"],
+) {
+  const cliente = clienteVentas(urlBase)
+  const params = { path: { id: venta.id }, header: { "X-Venta-Version": venta.version } }
+  const { response, error } = productos
+    ? await cliente.PUT("/api/ventas/{id}", { params, body: { productos } })
+    : await cliente.DELETE("/api/ventas/{id}", { params })
+  if (!response.ok)
+    throw new Error(error?.detail ?? error?.title ?? "No se pudo confirmar el cambio.")
+}

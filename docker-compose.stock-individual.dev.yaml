@@ -4,7 +4,3 @@ services:
   backend:
     environment:
       STOCK_PROTOCOLO: individual
-  frontend:
-    build:
-      args:
-        VITE_PRODUCTOS_DEMO: "true"

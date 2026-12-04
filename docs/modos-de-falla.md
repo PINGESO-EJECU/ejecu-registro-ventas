@@ -87,7 +87,7 @@ consulta la base de datos del proveedor.
 - **Cambio de protocolo con una venta pendiente:** el modo individual exige el diario creado junto a la venta; el modo por lote rechaza ventas con filas del diario. No se reenvían movimientos al otro protocolo. `TestVentaStockIndividualE2E` comprueba ambos sentidos.
 - **Salida aplicada con respuesta perdida:** el diario conserva `enviando` y se reenvía la misma clave al mismo proveedor. La venta no se confirma hasta recuperar la respuesta válida. La prueba anterior ejecuta el flujo HTTP con PostgreSQL y una API de Stock de prueba.
 - **Conflicto HTTP 409 ambiguo:** el adaptador conserva la venta pendiente; no ejecuta compensaciones sin certeza de rechazo definitivo. Falta acordar con Stock la distinción de errores y el alcance de su idempotencia. No se considera una integración productiva completa.
-- **Reinicio del simulador:** el mock individual y el histórico guardan saldos y claves en memoria. No reiniciar el mock con operaciones pendientes ni reutilizar esas operaciones contra otro proveedor. La recuperación durable requiere idempotencia durable del proveedor real.
+- **Reinicio del simulador:** ambos modos locales guardan saldos y claves en PostgreSQL. No reutilizar operaciones pendientes contra otro proveedor. La recuperación durable requiere idempotencia durable del proveedor real.
 
 El modo `lote-simulado` está permitido exclusivamente en dev/test; el modo `individual` es explícito. No cambiar `STOCK_URL` ni de entorno mientras existan operaciones pendientes: el diario identifica el protocolo, no la instancia del proveedor. El precio sigue proviniendo del contrato provisional de Productos; no usar el costo como precio ni desplegar como integración final.
 
@@ -102,9 +102,9 @@ La integración real sigue pendiente de acordar de dónde proviene el precio de 
 
 ### Demostración de ventas múltiples en Docker
 
-El overlay `docker-compose.stock-individual.dev.yaml` habilita el selector de dos productos de prueba durante la compilación de la app local. No habilita MSW en la imagen: la venta llega a Go y se persiste en PostgreSQL. Los precios del selector son de demostración, no una fuente comercial ni una regla de negocio. El build normal no activa el selector de demo.
+La configuración `docker-compose.dev.yaml` habilita en ambos modos de Stock el selector de dos productos de prueba durante la compilación de la app local. No habilita MSW en la imagen: la venta llega a Go y se persiste en PostgreSQL. Los precios del selector son de demostración, no una fuente comercial ni una regla de negocio. El build normal no activa el selector de demo.
 
-El simulador mantiene un saldo independiente por producto, valida todo el lote antes de descontarlo y conserva la identidad de cada movimiento individual. `scripts/probar-venta-multiple-dev.ps1` comprueba dos líneas, total de 4500 pesos, consulta posterior e idempotencia mediante los saldos individuales. El simulador sigue siendo volátil: no reiniciarlo si hay ventas pendientes; no usarlo como servicio de producción.
+El simulador mantiene un saldo independiente por producto, valida todo el lote antes de descontarlo y conserva la identidad de cada movimiento individual. `scripts/probar-venta-multiple-dev.ps1` comprueba dos líneas, total de 4500 pesos, consulta posterior e idempotencia mediante los saldos individuales. El simulador es exclusivo de desarrollo. Las ediciones y eliminaciones usan movimientos individuales, con claves persistidas en cambios_stock. Las devoluciones parciales referencian la venta y las compensaciones referencian la salida que se revierte. El simulador identifica los rechazos definitivos de una edición con el código stock_insuficiente. Ante un conflicto ambiguo del proveedor real, se requiere reconciliación.
 
 ## Ficha oficial sin precio comercial
 

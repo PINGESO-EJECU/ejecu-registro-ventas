@@ -48,6 +48,20 @@ func (c StockMovimientos) Salida(ctx context.Context, clave, venta, producto str
 	return c.enviar(ctx, clave, solicitudMovimiento{producto, "salida", cantidad, "Registro de venta", id})
 }
 
+// Una devolución parcial es una entrada vinculada a la venta.
+// La reversa de una salida fallida referencia el movimiento completo.
+func (c StockMovimientos) Mover(ctx context.Context, clave, venta, producto string, delta int32) (string, error) {
+	if !formatoUUIDStock.MatchString(venta) {
+		return "", service.ErrExterno
+	}
+	tipo := "salida"
+	if delta < 0 {
+		tipo = "entrada"
+		delta = -delta
+	}
+	return c.enviar(ctx, clave, solicitudMovimiento{producto, tipo, delta, "Cambio de venta", venta})
+}
+
 func (c StockMovimientos) Reversa(ctx context.Context, clave, movimiento, producto string, cantidad int32) error {
 	if !formatoUUIDStock.MatchString(movimiento) {
 		return service.ErrExterno
@@ -74,6 +88,13 @@ func (c StockMovimientos) enviar(ctx context.Context, clave string, s solicitudM
 	// El OpenAPI documenta 409 tanto por falta de stock como por conflicto de
 	// idempotencia, sin un discriminador estable. No asumir que no hubo salida.
 	// Hasta acordar esa distinción, incluso un 409 queda pendiente de reconciliación.
+	if r.StatusCode == http.StatusConflict && s.Tipo == "salida" && s.Motivo == "Cambio de venta" {
+		// El mock identifica explícitamente los rechazos definitivos.
+		var problema struct{ Codigo string }
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&problema) == nil && problema.Codigo == "stock_insuficiente" {
+			return "", service.ErrStock
+		}
+	}
 	if r.StatusCode != http.StatusCreated {
 		return "", service.ErrExterno
 	}

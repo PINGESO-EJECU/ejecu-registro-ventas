@@ -26,11 +26,12 @@ func nuevoServicio(db *pgxpool.Pool, productosURL, stockURL, env, protocolo stri
 	if err != nil {
 		return service.Servicio{}, err
 	}
-	datos := store.Store{Pool: db, MovimientosIndividuales: individual}
+	movimientos := clientes.NuevoStockMovimientos(stockURL)
+	datos := store.Store{Ajustes: movimientos, Pool: db, MovimientosIndividuales: individual}
 	cliente := clientes.Nuevo(productosURL, stockURL)
 	var stock service.Stock = service.StockPorLoteProtegido{Verificador: datos, Proveedor: cliente}
 	if individual {
-		stock = service.CoordinadorStock{Diario: datos, Proveedor: clientes.NuevoStockMovimientos(stockURL)}
+		stock = service.CoordinadorStock{Diario: datos, Proveedor: movimientos}
 	}
 	return service.Servicio{Datos: datos, Productos: cliente, Stock: stock}, nil
 }

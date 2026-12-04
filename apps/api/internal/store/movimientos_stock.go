@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"strings"
 	"time"
 
@@ -20,6 +21,9 @@ func (s Store) ConVenta(ctx context.Context, clave string, f func(service.Diario
 		return service.ErrExterno
 	}
 	id = strings.ToLower(id)
+	return s.conBloqueo(ctx, id, func(conn *pgxpool.Conn) error { return f(diarioVenta{q: repository.New(conn), id: id}) })
+}
+func (s Store) conBloqueo(ctx context.Context, id string, f func(*pgxpool.Conn) error) error {
 	bloqueo := "registro-ventas:movimientos:" + id
 	conn, err := s.Pool.Acquire(ctx)
 	if err != nil {
@@ -54,7 +58,7 @@ func (s Store) ConVenta(ctx context.Context, clave string, f func(service.Diario
 			devolver = false
 		}
 	}()
-	return f(diarioVenta{q: q, id: id})
+	return f(conn)
 }
 
 type diarioVenta struct {
