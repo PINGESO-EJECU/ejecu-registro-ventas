@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Go 1.26.5 sobre Alpine 3.23
-FROM --platform=$BUILDPLATFORM golang@sha256:622e56dbc11a8cfe87cafa2331e9a201877271cbff918af53d3be315f3da88cc AS build
+FROM --platform=$BUILDPLATFORM golang@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
 # Alpine 3.23.7
