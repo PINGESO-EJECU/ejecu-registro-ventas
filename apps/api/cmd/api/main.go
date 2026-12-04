@@ -25,6 +25,8 @@ import (
 	"registro-ventas/internal/service"
 )
 
+const cabeceraSolicitud = "X-Request-Id"
+
 var version = "dev"
 
 func exigir(k string) string {
@@ -138,17 +140,17 @@ func registrarSolicitudes(mux http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		inicio := time.Now()
 		rw := &respuesta{w, 200}
-		id := r.Header.Get("X-Request-Id")
+		id := r.Header.Get(cabeceraSolicitud)
 		if len(id) == 0 || len(id) > 128 {
 			var b [16]byte
 			_, _ = rand.Read(b[:])
 			id = hex.EncodeToString(b[:])
 		}
-		w.Header().Set("X-Request-Id", id)
+		w.Header().Set(cabeceraSolicitud, id)
 		defer func() {
 			slog.Info("solicitud", "servicio", "registro-ventas", "version", version, "request_id", id, "metodo", r.Method, "ruta", r.URL.Path, "estado", rw.estado, "duracion_ms", time.Since(inicio).Milliseconds())
 		}()
-		r.Header.Set("X-Request-Id", id)
+		r.Header.Set(cabeceraSolicitud, id)
 		mux.ServeHTTP(rw, r)
 	})
 }

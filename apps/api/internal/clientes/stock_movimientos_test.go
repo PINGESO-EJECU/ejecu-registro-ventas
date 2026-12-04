@@ -43,15 +43,7 @@ func TestStockOficialSalidaYReversa(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if s.ProductoID != productoPruebaStock || s.Cantidad != 2 {
-			t.Error("producto o cantidad incorrectos")
-		}
-		if s.Tipo == "salida" && (r.Header.Get("Idempotency-Key") != clave || s.Referencia != ventaPruebaStock || s.Motivo != "Registro de venta") {
-			t.Error("salida incorrecta")
-		}
-		if s.Tipo == "entrada" && (r.Header.Get("Idempotency-Key") != claveReversa || s.Referencia != movimientoPruebaStock || s.Motivo != "Compensacion de venta") {
-			t.Error("reversa incorrecta")
-		}
+		verificarMovimiento(t, s, r.Header.Get("Idempotency-Key"), clave, claveReversa)
 		llamadas <- s
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
@@ -195,5 +187,18 @@ func TestMovimientosDeEdicion(t *testing.T) {
 		if !errors.Is(err, tc.err) || (err == nil && id != movimientoPruebaStock) {
 			t.Fatal(id, err)
 		}
+	}
+}
+
+func verificarMovimiento(t *testing.T, s solicitudMovimiento, recibida, clave, claveReversa string) {
+	t.Helper()
+	if s.ProductoID != productoPruebaStock || s.Cantidad != 2 {
+		t.Error("producto o cantidad incorrectos")
+	}
+	if s.Tipo == "salida" && (recibida != clave || s.Referencia != ventaPruebaStock || s.Motivo != "Registro de venta") {
+		t.Error("salida incorrecta")
+	}
+	if s.Tipo == "entrada" && (recibida != claveReversa || s.Referencia != movimientoPruebaStock || s.Motivo != "Compensacion de venta") {
+		t.Error("reversa incorrecta")
 	}
 }

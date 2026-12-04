@@ -75,16 +75,16 @@ export function ListaVentas({
         <h2 id="titulo-ventas" className="text-xl font-bold">
           Ventas confirmadas
         </h2>
-        <button disabled={!!cambio || lista.isFetching} onClick={() => void lista.refetch()}>
+        <button
+          type="button"
+          disabled={!!cambio || lista.isFetching}
+          onClick={() => void lista.refetch()}
+        >
           Actualizar
         </button>
       </header>
-      {aviso && (
-        <p role="status" className="text-green-800">
-          {aviso}
-        </p>
-      )}
-      {lista.isFetching && <p role="status">Cargando ventas…</p>}
+      {aviso && <output className="text-green-800">{aviso}</output>}
+      {lista.isFetching && <output>Cargando ventas…</output>}
       {lista.error && <p role="alert">{lista.error.message}</p>}
       {lista.data?.length === 0 && <p>No hay ventas en esta página.</p>}
       {lista.data?.slice(0, pagina).map((v) => (
@@ -104,6 +104,7 @@ export function ListaVentas({
                 const accion = borrar ? "Eliminar" : "Editar"
                 return (
                   <button
+                    type="button"
                     key={accion}
                     title={accion}
                     aria-label={accion + " venta " + v.id}
@@ -147,10 +148,10 @@ export function ListaVentas({
             ))}
           </ul>
           {v.cambio_pendiente && (
-            <p role="status" className="mt-2 text-amber-900">
+            <output className="block mt-2 text-amber-900">
               Sincronización pendiente. El usuario que inició el cambio debe reintentar{" "}
               {v.cambio_pendiente.borrar ? "el borrado" : "la edición"}.
-            </p>
+            </output>
           )}
           {cambio?.venta.id === v.id && (
             <PanelCambio
@@ -162,11 +163,16 @@ export function ListaVentas({
       ))}
       {(desde > 0 || (lista.data?.length ?? 0) > pagina) && (
         <nav aria-label="Páginas de ventas" className="flex items-center justify-between">
-          <button disabled={!!cambio || !desde} onClick={() => setDesde(desde - pagina)}>
+          <button
+            type="button"
+            disabled={!!cambio || !desde}
+            onClick={() => setDesde(desde - pagina)}
+          >
             Anterior
           </button>
           Página {desde / pagina + 1}
           <button
+            type="button"
             disabled={!!cambio || (lista.data?.length ?? 0) <= pagina}
             onClick={() => setDesde(desde + pagina)}
           >
@@ -198,7 +204,7 @@ export function PanelCambio({
   puedeOperar,
   guardar,
   cerrar,
-}: PanelProps) {
+}: Readonly<PanelProps>) {
   return (
     <fieldset
       disabled={guardar.isPending || !puedeOperar}
@@ -222,40 +228,57 @@ export function PanelCambio({
           × {i.cantidad}
         </p>
       ))}
-      {v.cambio_pendiente ? (
-        <button
-          onClick={() =>
-            guardar.mutate({
-              venta: v,
-              items: v.cambio_pendiente?.borrar ? undefined : (v.cambio_pendiente?.productos ?? []),
-            })
-          }
-        >
-          Reintentar {v.cambio_pendiente.borrar ? "borrado" : "edición"} pendiente
-        </button>
-      ) : cambio.borrar ? (
-        <button
-          className="bg-red-700 text-white"
-          onClick={() => guardar.mutate({ venta: cambio.venta })}
-        >
-          Eliminar definitivamente
-        </button>
-      ) : (
-        <Editor
-          venta={cambio.venta}
-          urlBase={urlBase}
-          productos={productos}
-          enviar={(items) => guardar.mutate({ venta: cambio.venta, items })}
-        />
-      )}
+      <AccionCambio {...{ v, cambio, urlBase, productos, guardar }} />
       {guardar.error && (
         <p role="alert" className="text-red-700">
           {guardar.error.message}
         </p>
       )}
-      {guardar.isPending && <p role="status">Procesando…</p>}
-      <button onClick={cerrar}>{v.cambio_pendiente ? "Cerrar" : "Cancelar"}</button>
+      {guardar.isPending && <output>Procesando…</output>}
+      <button type="button" onClick={cerrar}>
+        {v.cambio_pendiente ? "Cerrar" : "Cancelar"}
+      </button>
     </fieldset>
+  )
+}
+function AccionCambio({
+  v,
+  cambio,
+  urlBase,
+  productos,
+  guardar,
+}: Readonly<Omit<PanelProps, "cerrar" | "puedeOperar">>) {
+  if (v.cambio_pendiente)
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          guardar.mutate({
+            venta: v,
+            items: v.cambio_pendiente?.borrar ? undefined : (v.cambio_pendiente?.productos ?? []),
+          })
+        }
+      >
+        Reintentar {v.cambio_pendiente.borrar ? "borrado" : "edición"} pendiente
+      </button>
+    )
+  if (cambio.borrar)
+    return (
+      <button
+        type="button"
+        className="bg-red-700 text-white"
+        onClick={() => guardar.mutate({ venta: cambio.venta })}
+      >
+        Eliminar definitivamente
+      </button>
+    )
+  return (
+    <Editor
+      venta={cambio.venta}
+      urlBase={urlBase}
+      productos={productos}
+      enviar={(items) => guardar.mutate({ venta: cambio.venta, items })}
+    />
   )
 }
 function Editor({
@@ -313,7 +336,7 @@ function Editor({
         <p role="alert">No se pudo consultar el precio. Revisa el UUID.</p>
       )}
       <strong aria-live="polite">Total estimado {resumen ? pesos(resumen.total) : "—"}</strong>
-      <button className="bg-blue-700 text-white" disabled={!resumen}>
+      <button type="submit" className="bg-blue-700 text-white" disabled={!resumen}>
         Guardar cambios
       </button>
     </form>

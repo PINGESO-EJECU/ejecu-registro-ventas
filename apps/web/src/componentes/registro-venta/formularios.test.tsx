@@ -133,3 +133,14 @@ it("un borrado pendiente ofrece reintento en lugar de una nueva eliminación", (
   expect(html).toContain("Reintentar borrado pendiente")
   expect(html).not.toContain("Eliminar definitivamente")
 })
+
+it("solo guardar envía el formulario de edición y los avisos usan output", () => {
+  const editor = mostrar(<PanelCambio {...panel} productos={productosDemo} />)
+  expect(editor.match(/<button[^>]*type="submit"/g)).toHaveLength(1)
+  expect(editor).toMatch(/<button[^>]*type="submit"[^>]*>Guardar cambios/)
+  const registro = mostrar(<RegistroVenta urlBase="" puedeOperar productos={[]} />, [venta])
+  expect(registro).toContain("<output>No hay productos disponibles.</output>")
+  for (const boton of (registro + editor).match(/<button[^>]*>/g) ?? []) {
+    expect(boton).toMatch(/type="(button|submit)"/)
+  }
+})

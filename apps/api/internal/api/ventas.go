@@ -10,6 +10,8 @@ import (
 	"registro-ventas/internal/service"
 )
 
+const rutaVenta = "/api/ventas/{id}"
+
 type Entrada struct {
 	Clave string `header:"Idempotency-Key" required:"true" minLength:"1" maxLength:"128"`
 	Body  service.Solicitud
@@ -57,7 +59,7 @@ func Registrar(a huma.API, s service.Servicio, auth Autenticacion) {
 		return &Salida{v}, nil
 	})
 	consultar := auth.proteger(a, "ventas:consultar", huma.Operation{
-		OperationID: "consultar-venta", Method: http.MethodGet, Path: "/api/ventas/{id}",
+		OperationID: "consultar-venta", Method: http.MethodGet, Path: rutaVenta,
 		Errors: []int{401, 403, 404},
 	})
 	huma.Register(a, consultar, func(ctx context.Context, in *Consulta) (*Salida, error) {
@@ -111,7 +113,7 @@ func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
 		}
 		return &PrecioSalida{Precio{p.Nombre, p.Precio}}, nil
 	})
-	huma.Register(a, op("editar-venta", http.MethodPut, "/api/ventas/{id}"), func(ctx context.Context, in *EditarEntrada) (*Salida, error) {
+	huma.Register(a, op("editar-venta", http.MethodPut, rutaVenta), func(ctx context.Context, in *EditarEntrada) (*Salida, error) {
 		u, _ := ctx.Value(claveUsuario{}).(string)
 		v, e := s.Editar(ctx, in.ID, u, in.Version, in.Body.Productos)
 		if e != nil {
@@ -119,7 +121,7 @@ func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
 		}
 		return &Salida{v}, nil
 	})
-	huma.Register(a, op("borrar-venta", http.MethodDelete, "/api/ventas/{id}"), func(ctx context.Context, in *Cambio) (*struct{}, error) {
+	huma.Register(a, op("borrar-venta", http.MethodDelete, rutaVenta), func(ctx context.Context, in *Cambio) (*struct{}, error) {
 		u, _ := ctx.Value(claveUsuario{}).(string)
 		if e := s.Borrar(ctx, in.ID, u, in.Version); e != nil {
 			return nil, problema(e)

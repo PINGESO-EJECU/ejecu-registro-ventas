@@ -32,6 +32,32 @@ export function RegistroVenta({
     !mutacion.isSuccess &&
     (productos === undefined || resumen !== null)
 
+  function accionRegistro() {
+    if (pendiente)
+      return (
+        <Button type="button" disabled={!puedeOperar || mutacion.isPending} onClick={reintentar}>
+          {mutacion.isPending ? "Procesando venta…" : "Reintentar misma venta"}
+        </Button>
+      )
+    if (mutacion.isSuccess)
+      return (
+        <Button
+          type="button"
+          disabled={!puedeOperar}
+          onClick={() => {
+            reset()
+            mutacion.reset()
+          }}
+        >
+          Registrar otra venta
+        </Button>
+      )
+    return (
+      <Button disabled={!puedeEnviar} type="submit">
+        Registrar venta
+      </Button>
+    )
+  }
   return (
     <main className="mx-auto max-w-3xl p-6">
       <h1 className="text-2xl font-bold">Registrar venta</h1>
@@ -75,26 +101,7 @@ export function RegistroVenta({
             </p>
           </div>
         )}
-        {pendiente ? (
-          <Button type="button" disabled={!puedeOperar || mutacion.isPending} onClick={reintentar}>
-            {mutacion.isPending ? "Procesando venta…" : "Reintentar misma venta"}
-          </Button>
-        ) : mutacion.isSuccess ? (
-          <Button
-            type="button"
-            disabled={!puedeOperar}
-            onClick={() => {
-              reset()
-              mutacion.reset()
-            }}
-          >
-            Registrar otra venta
-          </Button>
-        ) : (
-          <Button disabled={!puedeEnviar} type="submit">
-            Registrar venta
-          </Button>
-        )}
+        {accionRegistro()}
       </form>
       {mutacion.isError && (
         <p role="alert" className="mt-3 rounded-md border border-red-300 bg-red-50 p-3">

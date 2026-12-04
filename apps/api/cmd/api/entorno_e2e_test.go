@@ -3,13 +3,16 @@
 package main
 
 import (
+	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -51,4 +54,38 @@ func proveedorPrueba(t *testing.T, token string, proveedores http.Handler) *http
 	}))
 	t.Cleanup(mock.Close)
 	return mock
+}
+
+type clienteE2E struct {
+	t                     *testing.T
+	server                *httptest.Server
+	token, clave, version string
+}
+
+func (c *clienteE2E) pedir(metodo, path, body string, esperado int, destino any) {
+	t, server, token := c.t, c.server, c.token
+	ctx := t.Context()
+	t.Helper()
+	r, err := http.NewRequestWithContext(ctx, metodo, server.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Idempotency-Key", c.clave)
+	r.Header.Set("X-Venta-Version", c.version)
+	resp, err := server.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != esperado {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("%s %s: HTTP %d: %s", metodo, path, resp.StatusCode, b)
+	}
+	if destino != nil {
+		if err := json.NewDecoder(resp.Body).Decode(destino); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

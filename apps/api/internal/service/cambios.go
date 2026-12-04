@@ -85,6 +85,9 @@ func (p *PlanStock) Ejecutar(ctx context.Context, stock StockCambios, id string,
 	if !p.Rechazado {
 		return nil
 	}
+	return p.compensar(ctx, stock, id, guardar)
+}
+func (p *PlanStock) compensar(ctx context.Context, stock StockCambios, id string, guardar func() error) error {
 	for i := len(p.Pasos) - 1; i >= 0; i-- {
 		paso := &p.Pasos[i]
 		if paso.Movimiento == "" || paso.Revertido {

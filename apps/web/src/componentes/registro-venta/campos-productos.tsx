@@ -27,7 +27,7 @@ export function CamposProductos({
   remove,
   productos,
   catalogo = productos,
-}: Props) {
+}: Readonly<Props>) {
   return (
     <>
       {fields.map((campo, i) => {
@@ -83,7 +83,7 @@ export function CamposProductos({
           </div>
         )
       })}
-      {productos?.length === 0 && <p role="status">No hay productos disponibles.</p>}
+      {productos?.length === 0 && <output>No hay productos disponibles.</output>}
       <Button
         type="button"
         disabled={fields.length >= 100}
