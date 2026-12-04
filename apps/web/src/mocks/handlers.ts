@@ -60,7 +60,8 @@ export function handlers() {
     for (const [id, cantidad] of items) {
       const producto = inventario.get(id)
       if (!producto) return problema(404, "Producto desconocido")
-      if (!actual && cantidad > producto.stock) return problema(409, "Stock insuficiente")
+      const anterior = actual?.detalles?.find((d) => d.producto_id === id)?.cantidad ?? 0
+      if (cantidad - anterior > producto.stock) return problema(409, "Stock insuficiente")
       detalles.push({
         producto_id: id,
         nombre: producto.nombre,
@@ -71,6 +72,8 @@ export function handlers() {
       })
     }
     const total = detalles.reduce((suma, detalle) => suma + detalle.subtotal, 0)
+    for (const d of actual?.detalles ?? []) inventario.get(d.producto_id)!.stock += d.cantidad
+    for (const [id, cantidad] of items) inventario.get(id)!.stock -= cantidad
     if (actual) {
       Object.assign(actual, { detalles, total, version: crypto.randomUUID() })
       return HttpResponse.json(actual)
@@ -85,11 +88,6 @@ export function handlers() {
       total,
       detalles,
     }
-    // Validar todas las líneas antes de cambiar el inventario simulado.
-    for (const [id, cantidad] of items) {
-      const producto = inventario.get(id)!
-      producto.stock -= cantidad
-    }
     ventas.set(venta.id, venta)
     claves.set(clave!, { huella, venta })
     return HttpResponse.json(venta, { status: 201 })
@@ -102,6 +100,7 @@ export function handlers() {
       if (!venta) return problema(404, "Venta desconocida")
       if (venta.version !== request.headers.get("X-Venta-Version"))
         return problema(409, "Actualiza el listado")
+      for (const d of venta.detalles ?? []) inventario.get(d.producto_id)!.stock += d.cantidad
       ventas.delete(venta.id)
       return new HttpResponse(null, { status: 204 })
     }),

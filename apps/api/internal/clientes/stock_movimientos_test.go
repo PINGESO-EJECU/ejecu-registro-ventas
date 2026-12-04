@@ -154,3 +154,43 @@ func TestStockOficialNoEnviaDatosInvalidos(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type respuestaLocal func(*http.Request) (*http.Response, error)
+
+func (f respuestaLocal) Do(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMovimientosDeEdicion(t *testing.T) {
+	for _, tc := range []struct {
+		delta        int32
+		tipo, codigo string
+		err          error
+	}{
+		{2, "salida", "", nil}, {-2, "entrada", "", nil},
+		{2, "salida", "stock_insuficiente", service.ErrStock},
+		{2, "salida", "conflicto", service.ErrExterno},
+	} {
+		c := NuevoStockMovimientos("http://stock.test")
+		c.cliente.Client = respuestaLocal(func(r *http.Request) (*http.Response, error) {
+			var m solicitudMovimiento
+			if err := json.NewDecoder(r.Body).Decode(&m); err != nil {
+				t.Fatal(err)
+			}
+			if r.URL.Path != "/api/v1/movimientos" || r.Header.Get("Idempotency-Key") != "cambio-prueba" || m.Tipo != tc.tipo || m.Cantidad != 2 || m.Referencia != ventaPruebaStock || m.ProductoID != productoPruebaStock {
+				t.Fatal(m)
+			}
+			w := httptest.NewRecorder()
+			if tc.codigo != "" {
+				w.WriteHeader(409)
+				_ = json.NewEncoder(w).Encode(map[string]string{"codigo": tc.codigo})
+			} else {
+				w.WriteHeader(201)
+				_ = json.NewEncoder(w).Encode(respuestaMovimiento(m))
+			}
+			return w.Result(), nil
+		})
+		id, err := c.Mover(t.Context(), "cambio-prueba", ventaPruebaStock, productoPruebaStock, tc.delta)
+		if !errors.Is(err, tc.err) || (err == nil && id != movimientoPruebaStock) {
+			t.Fatal(id, err)
+		}
+	}
+}

@@ -47,6 +47,19 @@ export function ListaVentas({
   const guardar = useMutation({
     mutationFn: ({ venta, items }: { venta: Venta; items?: Entrada["productos"] }) =>
       cambiarVenta(urlBase, venta, items),
+    onError: async () => {
+      const { data } = await lista.refetch()
+      const actual = data?.find((v) => v.id === cambio?.venta.id)
+      if (actual?.cambio_pendiente)
+        setCambio({ venta: actual, borrar: actual.cambio_pendiente.borrar })
+      if (data && !data.some((v) => v.id === cambio?.venta.id)) {
+        setCambio(undefined)
+        setAviso("La venta ya no aparece en esta página. Revisa el listado actualizado.")
+      }
+    },
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["inventario-dev"] })
+    },
     onSuccess: (_, { venta, items }) => {
       setCambio(undefined)
       setAviso(items ? "Venta actualizada." : "Venta eliminada.")
@@ -91,7 +104,7 @@ export function ListaVentas({
             </div>
             <strong className="mr-2">{pesos(v.total)}</strong>
             {puedeOperar &&
-              [false, true].map((borrar) => {
+              (v.cambio_pendiente ? [v.cambio_pendiente.borrar] : [false, true]).map((borrar) => {
                 const accion = borrar ? "Eliminar" : "Editar"
                 return (
                   <button
@@ -137,6 +150,12 @@ export function ListaVentas({
               </li>
             ))}
           </ul>
+          {v.cambio_pendiente && (
+            <p role="status" className="mt-2 text-amber-900">
+              Sincronización pendiente. El usuario que inició el cambio debe reintentar{" "}
+              {v.cambio_pendiente.borrar ? "el borrado" : "la edición"}.
+            </p>
+          )}
           {cambio?.venta.id === v.id && (
             <fieldset
               disabled={guardar.isPending || !puedeOperar}
@@ -148,9 +167,32 @@ export function ListaVentas({
               <p className="text-sm text-amber-900">
                 {cambio.borrar &&
                   "Se borrarán también los detalles, la auditoría y los movimientos locales. "}
-                El inventario externo no se ajustará.
+                {cambio.borrar
+                  ? "Se devolverán las unidades al stock."
+                  : "El stock se ajustará según las cantidades que guardes."}
               </p>
-              {cambio.borrar ? (
+              {v.cambio_pendiente?.productos?.map((i) => (
+                <p key={i.producto_id} className="text-sm">
+                  {productos?.find((p) => p.id === i.producto_id)?.nombre ??
+                    v.detalles?.find((d) => d.producto_id === i.producto_id)?.nombre ??
+                    i.producto_id}{" "}
+                  × {i.cantidad}
+                </p>
+              ))}
+              {v.cambio_pendiente ? (
+                <button
+                  onClick={() =>
+                    guardar.mutate({
+                      venta: v,
+                      items: v.cambio_pendiente?.borrar
+                        ? undefined
+                        : (v.cambio_pendiente?.productos ?? []),
+                    })
+                  }
+                >
+                  Reintentar {v.cambio_pendiente.borrar ? "borrado" : "edición"} pendiente
+                </button>
+              ) : cambio.borrar ? (
                 <button
                   className="bg-red-700 text-white"
                   onClick={() => guardar.mutate({ venta: cambio.venta })}
@@ -171,7 +213,9 @@ export function ListaVentas({
                 </p>
               )}
               {guardar.isPending && <p role="status">Procesando…</p>}
-              <button onClick={() => setCambio(undefined)}>Cancelar</button>
+              <button onClick={() => setCambio(undefined)}>
+                {v.cambio_pendiente ? "Cerrar" : "Cancelar"}
+              </button>
             </fieldset>
           )}
         </article>
@@ -242,7 +286,9 @@ function Editor({
       })}
     >
       {fields.map((f, i) => {
-        const campo = register(`productos.${i}.producto_id`, { setValueAs: (id: string) => id.trim().toLowerCase() })
+        const campo = register(`productos.${i}.producto_id`, {
+          setValueAs: (id: string) => id.trim().toLowerCase(),
+        })
         const p = opciones.get(items[i]?.producto_id)
         const sub = items[i] && resumirVenta([items[i]], catalogo)
         return (

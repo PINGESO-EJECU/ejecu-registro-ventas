@@ -19,6 +19,7 @@ export function useRegistroVenta(urlBase: string) {
       if (puedeCorregir(error, intento.esReintento)) setPendiente(undefined)
     },
     onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["inventario-dev"] })
       enCurso.current = false
     },
   })

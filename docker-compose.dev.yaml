@@ -1,6 +1,18 @@
 # Usar explícitamente solo para desarrollo local.
 services:
+  frontend:
+    build:
+      args:
+        VITE_PRODUCTOS_DEMO: "true"
+    environment:
+      SESION_DEV: "true"
+
   mocks:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?configurar}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     build:
       context: .
       dockerfile: dev/mocks/Dockerfile

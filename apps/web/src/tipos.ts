@@ -56,6 +56,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CambioPendiente: {
+            borrar: boolean;
+            productos: components["schemas"]["Item"][] | null;
+            usuario: string;
+        };
         Detalle: {
             /** Format: int32 */
             cantidad: number;
@@ -160,6 +165,7 @@ export interface components {
              * @example https://example.com/api/schemas/Venta.json
              */
             readonly $schema?: string;
+            cambio_pendiente?: components["schemas"]["CambioPendiente"];
             detalles: components["schemas"]["Detalle"][] | null;
             estado: string;
             /** Format: date-time */

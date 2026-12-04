@@ -1,5 +1,23 @@
 components:
   schemas:
+    CambioPendiente:
+      additionalProperties: false
+      properties:
+        borrar:
+          type: boolean
+        productos:
+          items:
+            $ref: "#/components/schemas/Item"
+          type:
+            - array
+            - "null"
+        usuario:
+          type: string
+      required:
+        - usuario
+        - borrar
+        - productos
+      type: object
     Detalle:
       additionalProperties: false
       properties:
@@ -181,6 +199,8 @@ components:
           format: uri
           readOnly: true
           type: string
+        cambio_pendiente:
+          $ref: "#/components/schemas/CambioPendiente"
         detalles:
           items:
             $ref: "#/components/schemas/Detalle"

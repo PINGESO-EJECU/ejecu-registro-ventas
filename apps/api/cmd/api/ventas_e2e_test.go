@@ -62,6 +62,31 @@ func TestVentaE2E(t *testing.T) {
 		descuentos.Add(1)
 		w.WriteHeader(http.StatusNoContent)
 	})
+
+	var saldo atomic.Int32
+	saldo.Store(8)
+	var intentos atomic.Int32
+	proveedores.HandleFunc("POST /api/v1/movimientos", func(w http.ResponseWriter, r *http.Request) {
+		if intentos.Add(1) == 1 {
+			w.WriteHeader(503)
+			return
+		}
+		var m map[string]any
+		if json.NewDecoder(r.Body).Decode(&m) != nil {
+			w.WriteHeader(422)
+			return
+		}
+		delta := int32(m["cantidad"].(float64))
+		if m["tipo"] == "salida" {
+			delta = -delta
+		}
+		m["id"] = vendedor
+		m["saldo_anterior"] = saldo.Load()
+		m["saldo_posterior"] = saldo.Add(delta)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		_ = json.NewEncoder(w).Encode(m)
+	})
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("X-Request-Id") == "" {
 			http.Error(w, "faltan credenciales o trazabilidad", 401)
@@ -72,7 +97,7 @@ func TestVentaE2E(t *testing.T) {
 	defer mock.Close()
 	c := clientes.Nuevo(mock.URL, mock.URL)
 	mux := http.NewServeMux()
-	configurar(mux, false, service.Servicio{Datos: store.Store{Pool: db}, Productos: c, Stock: c}, auth)
+	configurar(mux, false, service.Servicio{Datos: store.Store{Pool: db, Ajustes: clientes.NuevoStockMovimientos(mock.URL)}, Productos: c, Stock: c}, auth)
 	server := httptest.NewServer(registrarSolicitudes(mux))
 	defer server.Close()
 	version := ""
@@ -120,7 +145,18 @@ func TestVentaE2E(t *testing.T) {
 		t.Fatal(err)
 	}
 	var editada service.Venta
-	pedir("PUT", path, `{"productos":[{"producto_id":"33333333-3333-4333-8333-333333333333","cantidad":3}]}`, 200, &editada)
+	cambio := `{"productos":[{"producto_id":"33333333-3333-4333-8333-333333333333","cantidad":3}]}`
+	pedir("PUT", path, cambio, 503, nil)
+	var pendiente service.Venta
+	pedir("GET", path, "", 200, &pendiente)
+	if pendiente.Pendiente == nil || pendiente.Total != 3000 {
+		t.Fatal(pendiente)
+	}
+	pedir("DELETE", path, "", 409, nil)
+	pedir("PUT", path, cambio, 200, &editada)
+	if saldo.Load() != 7 {
+		t.Fatal(saldo.Load())
+	}
 	if editada.Total != 4500 || editada.Version == version {
 		t.Fatal(editada)
 	}
@@ -129,8 +165,12 @@ func TestVentaE2E(t *testing.T) {
 	pedir("DELETE", path, "", 204, nil)
 	pedir("GET", path, "", 404, nil)
 	pedir("POST", "/api/ventas", cuerpoVenta, 409, nil)
+	if saldo.Load() != 10 {
+		t.Fatal(saldo.Load())
+	}
 	var restos int
 	err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM detalles_venta WHERE venta_id=$1)
+ + (SELECT count(*) FROM cambios_stock WHERE venta_id=$1)
  + (SELECT count(*) FROM auditoria WHERE venta_id=$1)
  + (SELECT count(*) FROM movimientos_stock WHERE venta_id=$1)`, venta.ID).Scan(&restos)
 	if err != nil || restos != 0 || descuentos.Load() != 1 {

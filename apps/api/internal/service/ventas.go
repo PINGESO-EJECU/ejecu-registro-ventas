@@ -37,15 +37,16 @@ type Detalle struct {
 	Subtotal       int64  `json:"subtotal"`
 }
 type Venta struct {
-	Version    string    `json:"version"`
-	ID         string    `json:"id" format:"uuid"`
-	VendedorID string    `json:"vendedor_id" format:"uuid"`
-	Fecha      time.Time `json:"fecha"`
-	MedioPago  string    `json:"medio_pago"`
-	Estado     string    `json:"estado"`
-	Total      int64     `json:"total"`
-	Detalles   []Detalle `json:"detalles"`
-	Huella     string    `json:"-"`
+	Pendiente  *CambioPendiente `json:"cambio_pendiente,omitempty"`
+	Version    string           `json:"version"`
+	ID         string           `json:"id" format:"uuid"`
+	VendedorID string           `json:"vendedor_id" format:"uuid"`
+	Fecha      time.Time        `json:"fecha"`
+	MedioPago  string           `json:"medio_pago"`
+	Estado     string           `json:"estado"`
+	Total      int64            `json:"total"`
+	Detalles   []Detalle        `json:"detalles"`
+	Huella     string           `json:"-"`
 }
 type Producto struct {
 	Nombre   string `json:"nombre"`
@@ -54,8 +55,7 @@ type Producto struct {
 	Vendible bool   `json:"vendible"`
 }
 type Datos interface {
-	Editar(context.Context, Venta, string) (Venta, error)
-	Borrar(context.Context, string, string) error
+	Cambiar(context.Context, string, string, CambioPendiente, func(Venta) (Venta, error)) (Venta, error)
 	PorClave(context.Context, string, string) (Venta, error)
 	Crear(context.Context, Venta, string) (Venta, error)
 	Estado(context.Context, Venta, string) (Venta, error)
@@ -126,12 +126,15 @@ func (s Servicio) Listar(ctx context.Context, lim, off int32) ([]Venta, error) {
 }
 
 func normalizar(req Solicitud) (Solicitud, error) {
-	if len(req.Productos) == 0 || len(req.Productos) > 100 {
-		return Solicitud{}, ErrInvalido
-	}
 	switch req.MedioPago {
 	case "efectivo", "debito", "credito", "transferencia":
 	default:
+		return Solicitud{}, ErrInvalido
+	}
+	return agrupar(req)
+}
+func agrupar(req Solicitud) (Solicitud, error) {
+	if len(req.Productos) == 0 || len(req.Productos) > 100 {
 		return Solicitud{}, ErrInvalido
 	}
 	agrupados := map[string]int64{}
@@ -192,23 +195,17 @@ func (v Venta) Revision() string {
 }
 
 func (s Servicio) Editar(ctx context.Context, id, usuario, version string, items []Item) (Venta, error) {
-	v, err := s.PorID(ctx, id)
-	if err != nil {
-		return Venta{}, err
-	}
-	if v.Estado != "confirmada" || v.Version != version {
-		return Venta{}, ErrCambio
-	}
 	for i := range items {
 		items[i].ProductoID = strings.ToLower(items[i].ProductoID)
 	}
-	req, err := normalizar(Solicitud{v.MedioPago, items})
+	req, err := agrupar(Solicitud{Productos: items})
 	if err != nil {
 		return Venta{}, err
 	}
-	v, err = s.calcular(ctx, v, req)
-	if err != nil {
-		return Venta{}, err
-	}
-	return s.Datos.Editar(ctx, v, usuario)
+	return s.Datos.Cambiar(ctx, id, version, CambioPendiente{Usuario: usuario, Productos: req.Productos}, func(v Venta) (Venta, error) { return s.calcular(ctx, v, req) })
+}
+
+func (s Servicio) Borrar(ctx context.Context, id, usuario, version string) error {
+	_, err := s.Datos.Cambiar(ctx, id, version, CambioPendiente{Usuario: usuario, Borrar: true}, nil)
+	return err
 }

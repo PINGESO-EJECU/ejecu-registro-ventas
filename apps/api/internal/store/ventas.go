@@ -10,13 +10,14 @@ import (
 )
 
 type Store struct {
-	Pool *pgxpool.Pool
+	Ajustes service.StockCambios
+	Pool    *pgxpool.Pool
 	// Solo habilitar junto al coordinador de movimientos individuales.
 	MovimientosIndividuales bool
 }
 
-func cargar(ctx context.Context, q *repository.Queries, r repository.Venta) (service.Venta, error) {
-	ds, e := q.Detalles(ctx, r.ID)
+func cargar(ctx context.Context, tx pgx.Tx, r repository.Venta) (service.Venta, error) {
+	ds, e := repository.New(tx).Detalles(ctx, r.ID)
 	if e != nil {
 		return service.Venta{}, e
 	}
@@ -25,6 +26,12 @@ func cargar(ctx context.Context, q *repository.Queries, r repository.Venta) (ser
 		v.Detalles = append(v.Detalles, service.Detalle{ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
 	}
 	v.Version = v.Revision()
+	if v.Estado == "confirmada" {
+		err := tx.QueryRow(ctx, "SELECT plan->'Solicitud' FROM cambios_stock WHERE venta_id=$1 AND pendiente", v.ID).Scan(&v.Pendiente)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return service.Venta{}, err
+		}
+	}
 	return v, nil
 }
 func (s Store) PorClave(ctx context.Context, u, k string) (service.Venta, error) {
@@ -41,7 +48,7 @@ func (s Store) PorClave(ctx context.Context, u, k string) (service.Venta, error)
 	if e != nil {
 		return service.Venta{}, e
 	}
-	return cargar(ctx, q, r)
+	return cargar(ctx, tx, r)
 }
 func (s Store) PorID(ctx context.Context, id string) (service.Venta, error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -57,7 +64,7 @@ func (s Store) PorID(ctx context.Context, id string) (service.Venta, error) {
 	if e != nil {
 		return service.Venta{}, e
 	}
-	return cargar(ctx, q, r)
+	return cargar(ctx, tx, r)
 }
 func (s Store) Listar(ctx context.Context, lim, off int32) ([]service.Venta, error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -72,7 +79,7 @@ func (s Store) Listar(ctx context.Context, lim, off int32) ([]service.Venta, err
 	}
 	out := []service.Venta{}
 	for _, r := range rs {
-		v, e := cargar(ctx, q, r)
+		v, e := cargar(ctx, tx, r)
 		if e != nil {
 			return nil, e
 		}
@@ -117,7 +124,7 @@ func (s Store) Crear(ctx context.Context, v service.Venta, k string) (service.Ve
 	if e = q.Auditar(ctx, repository.AuditarParams{VentaID: r.ID, UsuarioID: v.VendedorID, Accion: "pendiente"}); e != nil {
 		return service.Venta{}, e
 	}
-	v, e = cargar(ctx, q, r)
+	v, e = cargar(ctx, tx, r)
 	if e != nil {
 		return service.Venta{}, e
 	}
@@ -148,7 +155,7 @@ func (s Store) Estado(ctx context.Context, v service.Venta, estado string) (serv
 	if e = q.Auditar(ctx, repository.AuditarParams{VentaID: v.ID, UsuarioID: v.VendedorID, Accion: estado}); e != nil {
 		return service.Venta{}, e
 	}
-	v, e = cargar(ctx, q, r)
+	v, e = cargar(ctx, tx, r)
 	if e != nil {
 		return service.Venta{}, e
 	}
@@ -163,59 +170,4 @@ func guardarDetalles(ctx context.Context, q *repository.Queries, id string, v se
 		}
 	}
 	return nil
-}
-
-func bloquear(ctx context.Context, tx pgx.Tx, id, version string) error {
-	var estado string
-	err := tx.QueryRow(ctx, "SELECT estado FROM ventas WHERE id=$1 FOR UPDATE", id).Scan(&estado)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return service.ErrNoExiste
-	}
-	if err != nil {
-		return err
-	}
-	if estado != "confirmada" {
-		return service.ErrCambio
-	}
-	actual, err := cargar(ctx, repository.New(tx), repository.Venta{ID: id})
-	if err != nil {
-		return err
-	}
-	if actual.Version != version {
-		return service.ErrCambio
-	}
-	return nil
-}
-
-func (s Store) Editar(ctx context.Context, v service.Venta, usuario string) (service.Venta, error) {
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := bloquear(ctx, tx, v.ID, v.Version); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "UPDATE ventas SET total=$2 WHERE id=$1", v.ID, v.Total); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM detalles_venta WHERE venta_id=$1", v.ID); err != nil {
-			return err
-		}
-		q := repository.New(tx)
-		if err := guardarDetalles(ctx, q, v.ID, v); err != nil {
-			return err
-		}
-		return q.Auditar(ctx, repository.AuditarParams{VentaID: v.ID, UsuarioID: usuario, Accion: "editada"})
-	})
-	v.Version = v.Revision()
-	return v, err
-}
-
-func (s Store) Borrar(ctx context.Context, id, version string) error {
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := bloquear(ctx, tx, id, version); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `WITH eliminada AS (
- DELETE FROM ventas WHERE id=$1 RETURNING vendedor_id,clave
- ) INSERT INTO claves_eliminadas (vendedor_id,clave) SELECT vendedor_id,clave FROM eliminada`, id)
-		return err
-	})
 }

@@ -34,7 +34,7 @@ func problema(e error) error {
 		return huma.Error422UnprocessableEntity(e.Error())
 	case errors.Is(e, service.ErrNoExiste):
 		return huma.Error404NotFound(e.Error())
-	case errors.Is(e, service.ErrCambio), errors.Is(e, service.ErrBorrada), errors.Is(e, service.ErrConflicto), errors.Is(e, service.ErrStock):
+	case errors.Is(e, service.ErrPendiente), errors.Is(e, service.ErrCambio), errors.Is(e, service.ErrBorrada), errors.Is(e, service.ErrConflicto), errors.Is(e, service.ErrStock):
 		return huma.Error409Conflict(e.Error())
 	case errors.Is(e, service.ErrExterno):
 		return huma.Error503ServiceUnavailable(e.Error())
@@ -120,7 +120,8 @@ func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
 		return &Salida{v}, nil
 	})
 	huma.Register(a, op("borrar-venta", http.MethodDelete, "/api/ventas/{id}"), func(ctx context.Context, in *Cambio) (*struct{}, error) {
-		if e := s.Datos.Borrar(ctx, in.ID, in.Version); e != nil {
+		u, _ := ctx.Value(claveUsuario{}).(string)
+		if e := s.Borrar(ctx, in.ID, u, in.Version); e != nil {
 			return nil, problema(e)
 		}
 		return nil, nil
