@@ -16,6 +16,19 @@ type Auditorium struct {
 	Fecha     pgtype.Timestamptz
 }
 
+type CambiosStock struct {
+	ID        string
+	VentaID   string
+	Pendiente bool
+	Plan      []byte
+	Fecha     pgtype.Timestamptz
+}
+
+type ClavesEliminada struct {
+	VendedorID string
+	Clave      string
+}
+
 type DetallesVentum struct {
 	VentaID        string
 	ProductoID     string
