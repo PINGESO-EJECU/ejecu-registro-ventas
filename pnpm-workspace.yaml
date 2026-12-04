@@ -14,7 +14,7 @@ catalog:
   msw: 2.15.0
   openapi-fetch: 0.15.2
   openapi-typescript: 7.13.0
-  oxlint: 1.75.0
+  oxlint: 1.96.0
   prettier: 3.9.6
   prettier-plugin-tailwindcss: 0.8.1
   react: 19.2.8
