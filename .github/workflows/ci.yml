@@ -39,7 +39,8 @@ jobs:
             fi
           fi
       - run: pnpm test:e2e:api
-      - run: test -s coverage.out && test -s apps/web/coverage/lcov.info
+      - name: Comprobar cobertura combinada mínima del 60%
+        run: node scripts/cobertura.mjs
 
       - uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:

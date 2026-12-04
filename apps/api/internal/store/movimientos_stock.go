@@ -15,12 +15,11 @@ import (
 // escritura usa autocommit en esa misma conexión: un fallo posterior no
 // deshace las salidas ya registradas. No se bloquea esperando otra instancia.
 func (s Store) ConVenta(ctx context.Context, clave string, f func(service.DiarioVenta) error) error {
-	id, ok := strings.CutPrefix(clave, "venta-")
-	var uuid pgtype.UUID
-	if !ok || len(id) != 36 || uuid.Scan(id) != nil || !uuid.Valid {
-		return service.ErrExterno
+	id, err := idVenta(clave)
+	if err != nil {
+		return err
 	}
-	id = strings.ToLower(id)
+
 	return s.conBloqueo(ctx, id, func(conn *pgxpool.Conn) error { return f(diarioVenta{q: repository.New(conn), id: id}) })
 }
 func (s Store) conBloqueo(ctx context.Context, id string, f func(*pgxpool.Conn) error) error {
@@ -105,14 +104,22 @@ var _ service.DiarioStock = Store{}
 // VerificarStockPorLote impide enviar una venta individual al protocolo anterior.
 // Las filas del diario se crean junto con la venta y nunca se borran durante su vida.
 func (s Store) VerificarStockPorLote(ctx context.Context, clave string) error {
-	id, ok := strings.CutPrefix(clave, "venta-")
-	var uuid pgtype.UUID
-	if !ok || len(id) != 36 || uuid.Scan(id) != nil || !uuid.Valid {
-		return service.ErrExterno
+	id, err := idVenta(clave)
+	if err != nil {
+		return err
 	}
 	filas, err := repository.New(s.Pool).LeerMovimientosStock(ctx, id)
 	if err != nil || len(filas) != 0 {
 		return service.ErrExterno
 	}
 	return nil
+}
+
+func idVenta(clave string) (string, error) {
+	id, ok := strings.CutPrefix(clave, "venta-")
+	var uuid pgtype.UUID
+	if !ok || len(id) != 36 || uuid.Scan(id) != nil || !uuid.Valid {
+		return "", service.ErrExterno
+	}
+	return strings.ToLower(id), nil
 }

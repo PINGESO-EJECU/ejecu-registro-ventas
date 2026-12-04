@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
 	"registro-ventas/internal/clientes/stockoficial"
 	"registro-ventas/internal/service"
@@ -23,9 +22,7 @@ type StockMovimientos struct {
 func NuevoStockMovimientos(url string) StockMovimientos {
 	return StockMovimientos{cliente: stockoficial.Client{
 		Server: strings.TrimRight(url, "/") + "/",
-		Client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}},
+		Client: nuevoHTTP(),
 	}}
 }
 

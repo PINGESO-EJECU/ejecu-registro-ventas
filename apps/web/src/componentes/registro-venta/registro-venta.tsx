@@ -1,10 +1,10 @@
 import { ListaVentas } from "./lista-ventas"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { CamposProductos } from "./campos-productos"
 import { useForm, useFieldArray, useWatch } from "react-hook-form"
 import { useRegistroVenta } from "./use-registro-venta"
 import type { Entrada } from "./registro-venta.api"
-import { formatoPesos, precioValido, resumirVenta, type ProductoSeleccionable } from "./resumen-venta"
+import { formatoPesos, resumirVenta, type ProductoSeleccionable } from "./resumen-venta"
 
 export function RegistroVenta({
   urlBase,
@@ -25,7 +25,11 @@ export function RegistroVenta({
   const items = useWatch({ control, name: "productos" }) ?? []
   const { enviar, reintentar, pendiente, mutacion } = useRegistroVenta(urlBase)
   const resumen = productos === undefined ? null : resumirVenta(items, productos)
-  const puedeEnviar = puedeOperar && !pendiente && !mutacion.isPending && !mutacion.isSuccess &&
+  const puedeEnviar =
+    puedeOperar &&
+    !pendiente &&
+    !mutacion.isPending &&
+    !mutacion.isSuccess &&
     (productos === undefined || resumen !== null)
 
   return (
@@ -35,7 +39,11 @@ export function RegistroVenta({
       <form
         className="mt-4 grid gap-4 rounded-lg border border-slate-200 bg-white p-4"
         onSubmit={handleSubmit((entrada) => {
-          if (puedeOperar && !mutacion.isSuccess && (productos === undefined || resumirVenta(entrada.productos, productos))) {
+          if (
+            puedeOperar &&
+            !mutacion.isSuccess &&
+            (productos === undefined || resumirVenta(entrada.productos, productos))
+          ) {
             enviar(entrada)
           }
         })}
@@ -45,64 +53,7 @@ export function RegistroVenta({
           className="grid gap-3"
         >
           <legend className="font-semibold">Detalle de productos</legend>
-          {fields.map((campo, i) => {
-            const producto = productos?.find((p) => p.id === items[i]?.producto_id)
-            const precio = producto?.precioVenta
-            const subtotal = productos === undefined || !items[i]
-              ? null
-              : resumirVenta([items[i]], productos)
-            return (
-              <div key={campo.id} className="flex flex-wrap items-end gap-3 border-b border-slate-200 pb-3">
-                <label className="grid min-w-48 flex-1 gap-1">
-                  {productos === undefined ? "UUID producto" : "Producto"}
-                  {productos === undefined ? (
-                    <Input required {...register(`productos.${i}.producto_id`)} />
-                  ) : (
-                    <select required {...register(`productos.${i}.producto_id`)}>
-                      <option value="">Seleccionar producto</option>
-                      {productos.map((p) => (
-                        <option key={p.id} value={p.id} disabled={!precioValido(p.precioVenta)}>
-                          {p.nombre}{p.sku ? ` (${p.sku})` : ""}
-                          {!precioValido(p.precioVenta) ? " — sin precio" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </label>
-                <label className="grid w-28 gap-1">
-                  Cantidad
-                  <Input
-                    type="number"
-                    min="1"
-                    max="1000000"
-                    required
-                    {...register(`productos.${i}.cantidad`, { valueAsNumber: true })}
-                  />
-                </label>
-                {productos !== undefined && (
-                  <div className="min-w-28 text-sm">
-                    <p>Unitario: {precioValido(precio) ? formatoPesos.format(precio) : "—"}</p>
-                    <p>Subtotal: {subtotal ? formatoPesos.format(subtotal.total) : "—"}</p>
-                  </div>
-                )}
-                <Button
-                  type="button"
-                  disabled={fields.length === 1}
-                  onClick={() => remove(i)}
-                >
-                  Quitar
-                </Button>
-              </div>
-            )
-          })}
-          {productos?.length === 0 && <p role="status">No hay productos disponibles.</p>}
-          <Button
-            type="button"
-            disabled={fields.length >= 100}
-            onClick={() => append({ producto_id: "", cantidad: 1 })}
-          >
-            Agregar producto
-          </Button>
+          <CamposProductos {...{ register, fields, items, append, remove, productos }} />
           <label className="grid gap-1">
             Medio de pago
             <select {...register("medio_pago")}>
@@ -125,18 +76,18 @@ export function RegistroVenta({
           </div>
         )}
         {pendiente ? (
-          <Button
-            type="button"
-            disabled={!puedeOperar || mutacion.isPending}
-            onClick={reintentar}
-          >
+          <Button type="button" disabled={!puedeOperar || mutacion.isPending} onClick={reintentar}>
             {mutacion.isPending ? "Procesando venta…" : "Reintentar misma venta"}
           </Button>
         ) : mutacion.isSuccess ? (
-          <Button type="button" disabled={!puedeOperar} onClick={() => {
-            reset()
-            mutacion.reset()
-          }}>
+          <Button
+            type="button"
+            disabled={!puedeOperar}
+            onClick={() => {
+              reset()
+              mutacion.reset()
+            }}
+          >
             Registrar otra venta
           </Button>
         ) : (
@@ -153,7 +104,10 @@ export function RegistroVenta({
         </p>
       )}
       {mutacion.data && (
-        <section className="mt-6 grid gap-2 rounded-lg border border-green-200 bg-white p-4" aria-live="polite">
+        <section
+          className="mt-6 grid gap-2 rounded-lg border border-green-200 bg-white p-4"
+          aria-live="polite"
+        >
           <h2 className="font-semibold text-green-800">Venta confirmada</h2>
           <p className="break-all text-sm">ID de venta: {mutacion.data.id}</p>
           <p>Medio de pago: {mutacion.data.medio_pago}</p>
@@ -167,7 +121,10 @@ export function RegistroVenta({
           <strong>Total confirmado: {formatoPesos.format(mutacion.data.total)}</strong>
         </section>
       )}
-      <ListaVentas urlBase={urlBase} productos={productos} puedeOperar={puedeOperar}
+      <ListaVentas
+        urlBase={urlBase}
+        productos={productos}
+        puedeOperar={puedeOperar}
         alCambiar={(id) => {
           if (mutacion.data?.id === id) {
             reset()

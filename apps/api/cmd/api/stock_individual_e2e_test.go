@@ -8,42 +8,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"registro-ventas/internal/service"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"registro-ventas/internal/service"
 )
 
 func TestVentaStockIndividualE2E(t *testing.T) {
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	sqlDB := stdlib.OpenDBFromPool(db)
-	defer sqlDB.Close()
-	if err := goose.SetDialect("postgres"); err != nil {
-		t.Fatal(err)
-	}
-	if err := goose.UpContext(ctx, sqlDB, "../../db/migrations"); err != nil {
-		t.Fatal(err)
-	}
+	db := postgresPrueba(t)
 	auth, firmar := identidadPrueba(t)
 	token := firmar("ventas:consultar", "ventas:operar", "stock:operar")
 	const producto = "33333333-3333-4333-8333-333333333333"
@@ -93,14 +66,8 @@ func TestVentaStockIndividualE2E(t *testing.T) {
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": movimiento, "producto_id": producto, "tipo": "salida", "cantidad": 2, "referencia": body.Referencia, "saldo_anterior": 10, "saldo_posterior": 8})
 	})
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("X-Request-Id") == "" {
-			http.Error(w, "credenciales o trazabilidad ausentes", 401)
-			return
-		}
-		proveedores.ServeHTTP(w, r)
-	}))
-	defer mock.Close()
+	mock := proveedorPrueba(t, token, proveedores)
+
 	crearAPI := func(modo string) *httptest.Server {
 		s, err := nuevoServicio(db, mock.URL, mock.URL, "test", modo)
 		if err != nil {

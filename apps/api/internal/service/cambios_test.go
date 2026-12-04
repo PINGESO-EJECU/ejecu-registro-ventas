@@ -77,3 +77,32 @@ func TestFaltaDeStockRevierteSoloSalidasAdicionales(t *testing.T) {
 		}
 	}
 }
+
+func TestInterrupcionAlCompensarCambio(t *testing.T) {
+	i := &inventarioPrueba{saldo: map[string]int32{"a": 2, "b": 0}, claves: map[string]bool{}}
+	p := PlanStock{Pasos: []PasoStock{{Producto: "a", Delta: 1}, {Producto: "b", Delta: 1}}}
+	guardar := func() error {
+		if p.Rechazado {
+			i.perder = "a"
+		}
+		return nil
+	}
+	if err := p.Ejecutar(t.Context(), i, "cambio", guardar); !errors.Is(err, ErrExterno) || p.Pasos[0].Revertido {
+		t.Fatal(p, err)
+	}
+	if err := p.Ejecutar(t.Context(), i, "cambio", func() error { return nil }); !errors.Is(err, ErrStock) || !p.Pasos[0].Revertido || i.saldo["a"] != 2 {
+		t.Fatal(p, err, i)
+	}
+}
+func TestCambioSinDiarioDurableNoContinua(t *testing.T) {
+	i := &inventarioPrueba{saldo: map[string]int32{"a": 2, "b": 2}, claves: map[string]bool{}}
+	p := PlanStock{Pasos: []PasoStock{{Producto: "a", Delta: 1}, {Producto: "b", Delta: 1}}}
+	fallo := errors.New("diario no disponible")
+	guardar := func() error { return fallo }
+	if err := p.Ejecutar(t.Context(), nil, "cambio", guardar); !errors.Is(err, ErrExterno) {
+		t.Fatal(err)
+	}
+	if err := p.Ejecutar(t.Context(), i, "cambio", guardar); !errors.Is(err, fallo) || i.saldo["b"] != 2 {
+		t.Fatal(err, i)
+	}
+}

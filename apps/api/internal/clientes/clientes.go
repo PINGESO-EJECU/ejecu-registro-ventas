@@ -28,8 +28,11 @@ type Cliente struct {
 	stock     stock.Client
 }
 
+func nuevoHTTP() *http.Client {
+	return &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
 func Nuevo(p, s string) Cliente {
-	httpClient := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	httpClient := nuevoHTTP()
 	return Cliente{
 		productos: productos.Client{Server: strings.TrimRight(p, "/") + "/", Client: httpClient},
 		stock:     stock.Client{Server: strings.TrimRight(s, "/") + "/", Client: httpClient},

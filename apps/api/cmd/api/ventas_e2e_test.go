@@ -8,42 +8,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
-	"sync/atomic"
-	"testing"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"registro-ventas/internal/clientes"
 	"registro-ventas/internal/service"
 	"registro-ventas/internal/store"
+	"strings"
+	"sync/atomic"
+	"testing"
 )
 
 func TestVentaE2E(t *testing.T) {
 	ctx := t.Context()
-	pg, err := postgres.Run(ctx, "postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	sqlDB := stdlib.OpenDBFromPool(db)
-	defer sqlDB.Close()
-	if err := goose.UpContext(ctx, sqlDB, "../../db/migrations"); err != nil {
-		t.Fatal(err)
-	}
-
+	db := postgresPrueba(t)
 	auth, firmar := identidadPrueba(t)
 	token := firmar("ventas:consultar", "ventas:operar")
 	var descuentos atomic.Int32
@@ -87,14 +62,8 @@ func TestVentaE2E(t *testing.T) {
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(m)
 	})
-	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("X-Request-Id") == "" {
-			http.Error(w, "faltan credenciales o trazabilidad", 401)
-			return
-		}
-		proveedores.ServeHTTP(w, r)
-	}))
-	defer mock.Close()
+	mock := proveedorPrueba(t, token, proveedores)
+
 	c := clientes.Nuevo(mock.URL, mock.URL)
 	mux := http.NewServeMux()
 	configurar(mux, false, service.Servicio{Datos: store.Store{Pool: db, Ajustes: clientes.NuevoStockMovimientos(mock.URL)}, Productos: c, Stock: c}, auth)
@@ -169,7 +138,7 @@ func TestVentaE2E(t *testing.T) {
 		t.Fatal(saldo.Load())
 	}
 	var restos int
-	err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM detalles_venta WHERE venta_id=$1)
+	err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM detalles_venta WHERE venta_id=$1)
  + (SELECT count(*) FROM cambios_stock WHERE venta_id=$1)
  + (SELECT count(*) FROM auditoria WHERE venta_id=$1)
  + (SELECT count(*) FROM movimientos_stock WHERE venta_id=$1)`, venta.ID).Scan(&restos)
