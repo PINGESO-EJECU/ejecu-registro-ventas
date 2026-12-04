@@ -30,7 +30,7 @@ func TestObtenerProducto(t *testing.T) {
 		{"caido", 503, `{}`, service.ErrExterno, service.Producto{}},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
-			servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			servidor := transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/api/productos/33333333-3333-4333-8333-333333333333" || r.Header.Get("Authorization") != "Bearer prueba" || r.Header.Get("X-Request-Id") != "req-prueba" {
 					t.Error("ruta o credenciales incorrectas")
 					w.WriteHeader(400)
@@ -40,12 +40,62 @@ func TestObtenerProducto(t *testing.T) {
 				w.WriteHeader(caso.status)
 				fmt.Fprint(w, caso.body)
 			}))
-			defer servidor.Close()
+
 			ctx := ConCredencial(t.Context(), Credencial{JWT: "prueba", RequestID: "req-prueba"})
-			p, err := Nuevo(servidor.URL, servidor.URL).Obtener(ctx, "33333333-3333-4333-8333-333333333333")
+			cliente := Nuevo(urlPrueba, urlPrueba)
+			cliente.productos.Client = servidor
+			p, err := cliente.Obtener(ctx, "33333333-3333-4333-8333-333333333333")
 			if !errors.Is(err, caso.esperado) || p != caso.producto {
 				t.Fatalf("producto=%+v error=%v; esperado=%+v error=%v", p, err, caso.producto, caso.esperado)
 			}
 		})
+	}
+}
+
+const urlPrueba = "http://proveedor.test"
+
+// Ejecuta la petición generada sin abrir puertos. Las pruebas E2E usan HTTP real.
+func transporte(h http.Handler) respuestaLocal {
+	return func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Result(), nil
+	}
+}
+
+func TestDescontarPorLote(t *testing.T) {
+	for estado, esperado := range map[int]error{200: nil, 201: nil, 204: nil, 409: service.ErrStock, 503: service.ErrExterno} {
+		c := Nuevo(urlPrueba, urlPrueba)
+		c.stock.Client = transporte(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "POST" || r.URL.Path != "/api/stock/salidas" || r.Header.Get("Idempotency-Key") != "venta-prueba" {
+				t.Fatal(r.URL)
+			}
+			w.WriteHeader(estado)
+		}))
+		err := c.Descontar(t.Context(), "venta-prueba", []service.Item{{ProductoID: productoPruebaStock, Cantidad: 2}})
+		if !errors.Is(err, esperado) {
+			t.Fatalf("HTTP %d: %v", estado, err)
+		}
+	}
+}
+
+func TestProveedorInaccesibleNoConfirmaOperacion(t *testing.T) {
+	caido := respuestaLocal(func(*http.Request) (*http.Response, error) { return nil, errors.New("sin conexión") })
+	ctx := t.Context()
+	c := Nuevo(urlPrueba, urlPrueba)
+	c.productos.Client = caido
+	c.stock.Client = caido
+	_, producto := c.Obtener(ctx, productoPruebaStock)
+	lote := c.Descontar(ctx, "venta-prueba", []service.Item{{ProductoID: productoPruebaStock, Cantidad: 1}})
+	oficial := NuevoProductosOficial(urlPrueba)
+	oficial.cliente.Client = caido
+	_, ficha := oficial.ObtenerFicha(ctx, productoPruebaStock)
+	m := NuevoStockMovimientos(urlPrueba)
+	m.cliente.Client = caido
+	_, movimiento := m.Mover(ctx, "cambio-prueba", ventaPruebaStock, productoPruebaStock, -1)
+	for _, err := range []error{producto, lote, ficha, movimiento} {
+		if !errors.Is(err, service.ErrExterno) {
+			t.Fatal(err)
+		}
 	}
 }

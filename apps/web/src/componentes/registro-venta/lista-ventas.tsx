@@ -1,13 +1,9 @@
+import { CamposProductos } from "./campos-productos"
 import { useState } from "react"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useForm, useWatch, useFieldArray } from "react-hook-form"
 import { cambiarVenta, clienteVentas, type Entrada, type Venta } from "./registro-venta.api"
-import {
-  formatoPesos,
-  precioValido,
-  resumirVenta,
-  type ProductoSeleccionable,
-} from "./resumen-venta"
+import { formatoPesos, resumirVenta, type ProductoSeleccionable } from "./resumen-venta"
 
 type Opciones = { urlBase: string; productos?: readonly ProductoSeleccionable[] }
 type Cambio = { venta: Venta; borrar: boolean }
@@ -79,16 +75,16 @@ export function ListaVentas({
         <h2 id="titulo-ventas" className="text-xl font-bold">
           Ventas confirmadas
         </h2>
-        <button disabled={!!cambio || lista.isFetching} onClick={() => void lista.refetch()}>
+        <button
+          type="button"
+          disabled={!!cambio || lista.isFetching}
+          onClick={() => void lista.refetch()}
+        >
           Actualizar
         </button>
       </header>
-      {aviso && (
-        <p role="status" className="text-green-800">
-          {aviso}
-        </p>
-      )}
-      {lista.isFetching && <p role="status">Cargando ventas…</p>}
+      {aviso && <output className="text-green-800">{aviso}</output>}
+      {lista.isFetching && <output>Cargando ventas…</output>}
       {lista.error && <p role="alert">{lista.error.message}</p>}
       {lista.data?.length === 0 && <p>No hay ventas en esta página.</p>}
       {lista.data?.slice(0, pagina).map((v) => (
@@ -108,6 +104,7 @@ export function ListaVentas({
                 const accion = borrar ? "Eliminar" : "Editar"
                 return (
                   <button
+                    type="button"
                     key={accion}
                     title={accion}
                     aria-label={accion + " venta " + v.id}
@@ -151,82 +148,31 @@ export function ListaVentas({
             ))}
           </ul>
           {v.cambio_pendiente && (
-            <p role="status" className="mt-2 text-amber-900">
+            <output className="block mt-2 text-amber-900">
               Sincronización pendiente. El usuario que inició el cambio debe reintentar{" "}
               {v.cambio_pendiente.borrar ? "el borrado" : "la edición"}.
-            </p>
+            </output>
           )}
           {cambio?.venta.id === v.id && (
-            <fieldset
-              disabled={guardar.isPending || !puedeOperar}
-              className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-3"
-            >
-              <legend className="font-semibold">
-                {cambio.borrar ? "¿Eliminar esta venta definitivamente?" : "Editar productos"}
-              </legend>
-              <p className="text-sm text-amber-900">
-                {cambio.borrar &&
-                  "Se borrarán también los detalles, la auditoría y los movimientos locales. "}
-                {cambio.borrar
-                  ? "Se devolverán las unidades al stock."
-                  : "El stock se ajustará según las cantidades que guardes."}
-              </p>
-              {v.cambio_pendiente?.productos?.map((i) => (
-                <p key={i.producto_id} className="text-sm">
-                  {productos?.find((p) => p.id === i.producto_id)?.nombre ??
-                    v.detalles?.find((d) => d.producto_id === i.producto_id)?.nombre ??
-                    i.producto_id}{" "}
-                  × {i.cantidad}
-                </p>
-              ))}
-              {v.cambio_pendiente ? (
-                <button
-                  onClick={() =>
-                    guardar.mutate({
-                      venta: v,
-                      items: v.cambio_pendiente?.borrar
-                        ? undefined
-                        : (v.cambio_pendiente?.productos ?? []),
-                    })
-                  }
-                >
-                  Reintentar {v.cambio_pendiente.borrar ? "borrado" : "edición"} pendiente
-                </button>
-              ) : cambio.borrar ? (
-                <button
-                  className="bg-red-700 text-white"
-                  onClick={() => guardar.mutate({ venta: cambio.venta })}
-                >
-                  Eliminar definitivamente
-                </button>
-              ) : (
-                <Editor
-                  venta={cambio.venta}
-                  urlBase={urlBase}
-                  productos={productos}
-                  enviar={(items) => guardar.mutate({ venta: cambio.venta, items })}
-                />
-              )}
-              {guardar.error && (
-                <p role="alert" className="text-red-700">
-                  {guardar.error.message}
-                </p>
-              )}
-              {guardar.isPending && <p role="status">Procesando…</p>}
-              <button onClick={() => setCambio(undefined)}>
-                {v.cambio_pendiente ? "Cerrar" : "Cancelar"}
-              </button>
-            </fieldset>
+            <PanelCambio
+              {...{ v, cambio, urlBase, productos, puedeOperar, guardar }}
+              cerrar={() => setCambio(undefined)}
+            />
           )}
         </article>
       ))}
       {(desde > 0 || (lista.data?.length ?? 0) > pagina) && (
         <nav aria-label="Páginas de ventas" className="flex items-center justify-between">
-          <button disabled={!!cambio || !desde} onClick={() => setDesde(desde - pagina)}>
+          <button
+            type="button"
+            disabled={!!cambio || !desde}
+            onClick={() => setDesde(desde - pagina)}
+          >
             Anterior
           </button>
           Página {desde / pagina + 1}
           <button
+            type="button"
             disabled={!!cambio || (lista.data?.length ?? 0) <= pagina}
             onClick={() => setDesde(desde + pagina)}
           >
@@ -238,6 +184,103 @@ export function ListaVentas({
   )
 }
 
+type PanelProps = Opciones & {
+  v: Venta
+  cambio: Cambio
+  puedeOperar: boolean
+  cerrar: () => void
+  guardar: {
+    isPending: boolean
+    error: Error | null
+    mutate: (datos: { venta: Venta; items?: Entrada["productos"] }) => void
+  }
+}
+
+export function PanelCambio({
+  v,
+  cambio,
+  urlBase,
+  productos,
+  puedeOperar,
+  guardar,
+  cerrar,
+}: Readonly<PanelProps>) {
+  return (
+    <fieldset
+      disabled={guardar.isPending || !puedeOperar}
+      className="mt-4 grid gap-3 rounded-lg bg-slate-50 p-3"
+    >
+      <legend className="font-semibold">
+        {cambio.borrar ? "¿Eliminar esta venta definitivamente?" : "Editar productos"}
+      </legend>
+      <p className="text-sm text-amber-900">
+        {cambio.borrar &&
+          "Se borrarán también los detalles, la auditoría y los movimientos locales. "}
+        {cambio.borrar
+          ? "Se devolverán las unidades al stock."
+          : "El stock se ajustará según las cantidades que guardes."}
+      </p>
+      {v.cambio_pendiente?.productos?.map((i) => (
+        <p key={i.producto_id} className="text-sm">
+          {productos?.find((p) => p.id === i.producto_id)?.nombre ??
+            v.detalles?.find((d) => d.producto_id === i.producto_id)?.nombre ??
+            i.producto_id}{" "}
+          × {i.cantidad}
+        </p>
+      ))}
+      <AccionCambio {...{ v, cambio, urlBase, productos, guardar }} />
+      {guardar.error && (
+        <p role="alert" className="text-red-700">
+          {guardar.error.message}
+        </p>
+      )}
+      {guardar.isPending && <output>Procesando…</output>}
+      <button type="button" onClick={cerrar}>
+        {v.cambio_pendiente ? "Cerrar" : "Cancelar"}
+      </button>
+    </fieldset>
+  )
+}
+function AccionCambio({
+  v,
+  cambio,
+  urlBase,
+  productos,
+  guardar,
+}: Readonly<Omit<PanelProps, "cerrar" | "puedeOperar">>) {
+  if (v.cambio_pendiente)
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          guardar.mutate({
+            venta: v,
+            items: v.cambio_pendiente?.borrar ? undefined : (v.cambio_pendiente?.productos ?? []),
+          })
+        }
+      >
+        Reintentar {v.cambio_pendiente.borrar ? "borrado" : "edición"} pendiente
+      </button>
+    )
+  if (cambio.borrar)
+    return (
+      <button
+        type="button"
+        className="bg-red-700 text-white"
+        onClick={() => guardar.mutate({ venta: cambio.venta })}
+      >
+        Eliminar definitivamente
+      </button>
+    )
+  return (
+    <Editor
+      venta={cambio.venta}
+      urlBase={urlBase}
+      productos={productos}
+      enviar={(items) => guardar.mutate({ venta: cambio.venta, items })}
+    />
+  )
+}
 function Editor({
   venta,
   urlBase,
@@ -245,7 +288,7 @@ function Editor({
   enviar,
 }: Opciones & { venta: Venta; enviar: (items: Entrada["productos"]) => void }) {
   const originales = venta.detalles ?? []
-  const { control, register, handleSubmit } = useForm<Pick<Entrada, "productos">>({
+  const { control, register, handleSubmit } = useForm<Entrada>({
     defaultValues: {
       productos: originales.map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
     },
@@ -285,63 +328,15 @@ function Editor({
         if (resumirVenta(datos.productos, catalogo)) enviar(datos.productos)
       })}
     >
-      {fields.map((f, i) => {
-        const campo = register(`productos.${i}.producto_id`, {
-          setValueAs: (id: string) => id.trim().toLowerCase(),
-        })
-        const p = opciones.get(items[i]?.producto_id)
-        const sub = items[i] && resumirVenta([items[i]], catalogo)
-        return (
-          <div key={f.id} className="flex flex-wrap items-end gap-2">
-            <label className="grid min-w-0 flex-1">
-              {productos ? "Producto" : "UUID producto"}
-              {productos ? (
-                <select required className="w-full bg-white" {...campo}>
-                  <option value="">Seleccionar</option>
-                  {catalogo.map((o) => (
-                    <option key={o.id} value={o.id} disabled={!precioValido(o.precioVenta)}>
-                      {o.nombre}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input required className="w-full bg-white" {...campo} />
-              )}
-            </label>
-            <label className="grid">
-              Cantidad
-              <input
-                className="w-24 bg-white"
-                required
-                type="number"
-                min={1}
-                max={1000000}
-                {...register(`productos.${i}.cantidad`, { valueAsNumber: true })}
-              />
-            </label>
-            <button type="button" disabled={fields.length === 1} onClick={() => remove(i)}>
-              Quitar
-            </button>
-            <p className="w-full text-sm">
-              {!productos && p?.nombre} · Unitario{" "}
-              {precioValido(p?.precioVenta) ? pesos(p.precioVenta) : "—"} · Subtotal{" "}
-              {sub ? pesos(sub.total) : "—"}
-            </p>
-          </div>
-        )
-      })}
+      <CamposProductos
+        {...{ register, fields, items, append, remove, catalogo }}
+        productos={productos ? catalogo : undefined}
+      />
       {precios.some((p) => p.isError) && (
         <p role="alert">No se pudo consultar el precio. Revisa el UUID.</p>
       )}
-      <button
-        type="button"
-        disabled={fields.length >= 100}
-        onClick={() => append({ producto_id: "", cantidad: 1 })}
-      >
-        Agregar producto
-      </button>
       <strong aria-live="polite">Total estimado {resumen ? pesos(resumen.total) : "—"}</strong>
-      <button className="bg-blue-700 text-white" disabled={!resumen}>
+      <button type="submit" className="bg-blue-700 text-white" disabled={!resumen}>
         Guardar cambios
       </button>
     </form>

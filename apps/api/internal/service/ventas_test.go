@@ -39,3 +39,18 @@ func TestRecalcularEdicion(t *testing.T) {
 		t.Fatalf("venta=%+v error=%v", v, err)
 	}
 }
+
+func TestLimitesAlEditar(t *testing.T) {
+	for _, items := range [][]Item{nil, make([]Item, 101), {{"x", 0}}, {{"x", 1000001}}, {{"X", 500000}, {"x", 500001}}} {
+		if _, err := (Servicio{}).Editar(t.Context(), "id", "usuario", "v1", items); !errors.Is(err, ErrInvalido) {
+			t.Fatal(items, err)
+		}
+	}
+	const maximo = 1<<63 - 1
+	s := Servicio{Productos: catalogoEdicion{"a": {Precio: maximo, Vendible: true}, "b": {Precio: 1, Vendible: true}}}
+	for _, items := range [][]Item{{{"a", 2}}, {{"a", 1}, {"b", 1}}} {
+		if _, err := s.calcular(t.Context(), Venta{}, Solicitud{Productos: items}); !errors.Is(err, ErrInvalido) {
+			t.Fatal(items, err)
+		}
+	}
+}

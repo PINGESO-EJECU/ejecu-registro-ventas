@@ -10,6 +10,7 @@
     "generate": "cd apps/api && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0 generate",
     "typecheck": "pnpm --filter registro-ventas-web typecheck",
     "test": "pnpm --filter registro-ventas-web test",
+    "coverage:local": "pnpm test && cd apps/api && go test -count=1 -coverpkg=./... -coverprofile=../../coverage.out ./... && cd ../.. && node scripts/cobertura.mjs",
     "test:api": "cd apps/api && go test ./...",
     "test:e2e:api": "cd apps/api && go test -count=1 -tags=e2e -coverpkg=./... -coverprofile=../../coverage.out ./...",
     "verify": "pnpm exec oxlint --deny-warnings && pnpm typecheck && pnpm test && pnpm test:api && pnpm --filter registro-ventas-web build"

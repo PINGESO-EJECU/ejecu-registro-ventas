@@ -57,99 +57,119 @@ func (c CoordinadorStock) Descontar(ctx context.Context, clave string, items []I
 		if err != nil {
 			return err
 		}
-		if len(items) == 0 || len(movimientos) != len(items) {
+		return c.procesar(ctx, d, clave, items, movimientos)
+	})
+}
+
+func (c CoordinadorStock) procesar(ctx context.Context, d DiarioVenta, clave string, items []Item, movimientos []MovimientoVenta) error {
+	compensar, err := validarDiario(items, movimientos)
+	if err != nil {
+		return err
+	}
+	if compensar {
+		return c.compensar(ctx, d, clave, movimientos)
+	}
+	for i := range movimientos {
+		m := &movimientos[i]
+		if m.Estado == salidaAplicada {
+			continue
+		}
+		if err := c.aplicarSalida(ctx, d, clave, m); err != nil {
+			return err
+		}
+		if m.Estado == salidaRechazada {
+			return c.compensar(ctx, d, clave, movimientos)
+		}
+	}
+	return nil
+}
+
+func validarDiario(items []Item, movimientos []MovimientoVenta) (bool, error) {
+	if len(items) == 0 || len(movimientos) != len(items) {
+		return false, ErrExterno
+	}
+	esperados := make(map[string]int32, len(items))
+	for _, item := range items {
+		if item.Cantidad <= 0 || esperados[item.ProductoID] != 0 {
+			return false, ErrExterno
+		}
+		esperados[item.ProductoID] = item.Cantidad
+	}
+	compensar := false
+	for _, m := range movimientos {
+		if esperados[m.ProductoID] != m.Cantidad || m.Cantidad <= 0 {
+			return false, ErrExterno
+		}
+		delete(esperados, m.ProductoID)
+		revertir, err := requiereCompensacion(m)
+		if err != nil {
+			return false, err
+		}
+		compensar = compensar || revertir
+	}
+	return compensar, nil
+}
+
+func requiereCompensacion(m MovimientoVenta) (bool, error) {
+	switch m.Estado {
+	case salidaPendiente, salidaIncierta:
+		return false, nil
+	case salidaRechazada:
+		return true, nil
+	case salidaAplicada, reversaIncierta, reversaAplicada:
+		if m.MovimientoID == "" {
+			return false, ErrExterno
+		}
+		return m.Estado != salidaAplicada, nil
+	default:
+		return false, ErrExterno
+	}
+}
+
+func (c CoordinadorStock) aplicarSalida(ctx context.Context, d DiarioVenta, clave string, m *MovimientoVenta) error {
+	previoIncierto := m.Estado == salidaIncierta
+	m.Estado = salidaIncierta
+	if err := d.Guardar(ctx, *m); err != nil {
+		return err
+	}
+	id, err := c.Proveedor.Salida(ctx, clave+":salida:"+m.ProductoID, clave, m.ProductoID, m.Cantidad)
+	if errors.Is(err, ErrStock) && !previoIncierto {
+		m.Estado = salidaRechazada
+		return d.Guardar(ctx, *m)
+	}
+	// Un rechazo después de una respuesta perdida no prueba por sí solo
+	// que no haya existido un descuento. Se requiere reconciliación.
+	if err != nil || id == "" {
+		return ErrExterno
+	}
+	m.Estado, m.MovimientoID = salidaAplicada, id
+	return d.Guardar(ctx, *m)
+}
+func (c CoordinadorStock) compensar(ctx context.Context, d DiarioVenta, clave string, movimientos []MovimientoVenta) error {
+	// No declarar rechazo si existe una salida sin resultado conocido.
+	for _, m := range movimientos {
+		if m.Estado == salidaIncierta {
 			return ErrExterno
 		}
-		esperados := make(map[string]int32, len(items))
-		for _, item := range items {
-			if item.Cantidad <= 0 || esperados[item.ProductoID] != 0 {
-				return ErrExterno
-			}
-			esperados[item.ProductoID] = item.Cantidad
+	}
+	for i := len(movimientos) - 1; i >= 0; i-- {
+		m := &movimientos[i]
+		if m.Estado != salidaAplicada && m.Estado != reversaIncierta {
+			continue
 		}
-		compensar := false
-		for _, m := range movimientos {
-			if esperados[m.ProductoID] != m.Cantidad || m.Cantidad <= 0 {
-				return ErrExterno
-			}
-			delete(esperados, m.ProductoID)
-			switch m.Estado {
-			case salidaPendiente, salidaIncierta:
-			case salidaAplicada:
-				if m.MovimientoID == "" {
-					return ErrExterno
-				}
-			case salidaRechazada:
-				compensar = true
-			case reversaIncierta, reversaAplicada:
-				if m.MovimientoID == "" {
-					return ErrExterno
-				}
-				compensar = true
-			default:
-				return ErrExterno
-			}
+		m.Estado = reversaIncierta
+		if err := d.Guardar(ctx, *m); err != nil {
+			return err
 		}
-		// No iniciar más salidas si ya se tomó la decisión durable de compensar.
-		if !compensar {
-			for i := range movimientos {
-				m := &movimientos[i]
-				if m.Estado == salidaAplicada {
-					continue
-				}
-				previoIncierto := m.Estado == salidaIncierta
-				m.Estado = salidaIncierta
-				if err := d.Guardar(ctx, *m); err != nil {
-					return err
-				}
-				id, err := c.Proveedor.Salida(ctx, clave+":salida:"+m.ProductoID, clave, m.ProductoID, m.Cantidad)
-				if errors.Is(err, ErrStock) && !previoIncierto {
-					m.Estado = salidaRechazada
-					if err := d.Guardar(ctx, *m); err != nil {
-						return err
-					}
-					compensar = true
-					break
-				}
-				// Un rechazo después de una respuesta perdida no prueba por sí solo
-				// que no haya existido un descuento. Se requiere reconciliación.
-				if err != nil || id == "" {
-					return ErrExterno
-				}
-				m.Estado, m.MovimientoID = salidaAplicada, id
-				if err := d.Guardar(ctx, *m); err != nil {
-					return err
-				}
-			}
+		if err := c.Proveedor.Reversa(ctx, clave+":reversa:"+m.ProductoID, m.MovimientoID, m.ProductoID, m.Cantidad); err != nil {
+			return ErrExterno
 		}
-		if !compensar {
-			return nil
+		m.Estado = reversaAplicada
+		if err := d.Guardar(ctx, *m); err != nil {
+			return err
 		}
-		// No declarar rechazo si existe una salida sin resultado conocido.
-		for _, m := range movimientos {
-			if m.Estado == salidaIncierta {
-				return ErrExterno
-			}
-		}
-		for i := len(movimientos) - 1; i >= 0; i-- {
-			m := &movimientos[i]
-			if m.Estado != salidaAplicada && m.Estado != reversaIncierta {
-				continue
-			}
-			m.Estado = reversaIncierta
-			if err := d.Guardar(ctx, *m); err != nil {
-				return err
-			}
-			if err := c.Proveedor.Reversa(ctx, clave+":reversa:"+m.ProductoID, m.MovimientoID, m.ProductoID, m.Cantidad); err != nil {
-				return ErrExterno
-			}
-			m.Estado = reversaAplicada
-			if err := d.Guardar(ctx, *m); err != nil {
-				return err
-			}
-		}
-		return ErrStock
-	})
+	}
+	return ErrStock
 }
 
 var _ Stock = CoordinadorStock{}

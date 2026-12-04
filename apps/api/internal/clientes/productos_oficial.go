@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/oapi-codegen/runtime/types"
 	"registro-ventas/internal/clientes/productosoficial"
@@ -22,9 +21,7 @@ type ProductosOficial struct {
 func NuevoProductosOficial(url string) ProductosOficial {
 	return ProductosOficial{cliente: productosoficial.Client{
 		Server: strings.TrimRight(url, "/") + "/",
-		Client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}},
+		Client: nuevoHTTP(),
 	}}
 }
 

@@ -4,7 +4,7 @@ import { RegistroVenta } from "./componentes/registro-venta/registro-venta"
 import type { ProductoSeleccionable } from "./componentes/registro-venta/resumen-venta"
 import "./estilos.css"
 const cliente = new QueryClient()
-function Inventario({ productos }: { productos: readonly ProductoSeleccionable[] }) {
+function Inventario({ productos }: { readonly productos: readonly ProductoSeleccionable[] }) {
   const consulta = useQuery({
     queryKey: ["inventario-dev"],
     queryFn: () =>
@@ -26,27 +26,24 @@ function Inventario({ productos }: { productos: readonly ProductoSeleccionable[]
   )
 }
 
-async function iniciar() {
-  let productos: readonly ProductoSeleccionable[] | undefined
-  if (import.meta.env.DEV && import.meta.env.VITE_MSW !== "false") {
-    const { worker } = await import("./mocks/browser")
-    await worker.start({ onUnhandledRequest: "bypass" })
-    productos = (await import("./mocks/productos-demo")).productosDemo
-  } else if (import.meta.env.VITE_PRODUCTOS_DEMO === "true") {
-    // Solo la imagen de desarrollo local habilita estos datos.
-    // Las ventas se envian al backend, no a MSW.
-    productos = (await import("./mocks/productos-demo")).productosDemo
-  }
-  createRoot(document.getElementById("root")!).render(
-    <QueryClientProvider client={cliente}>
-      {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
-        <p className="mx-auto max-w-3xl p-3 text-sm" role="status">
-          Entorno de demostración: productos y precios simulados; ventas en el backend local.
-        </p>
-      )}
-      {import.meta.env.PROD && productos && <Inventario productos={productos} />}
-      <RegistroVenta urlBase="" puedeOperar productos={productos} />
-    </QueryClientProvider>,
-  )
+let productos: readonly ProductoSeleccionable[] | undefined
+if (import.meta.env.DEV && import.meta.env.VITE_MSW !== "false") {
+  const { worker } = await import("./mocks/browser")
+  await worker.start({ onUnhandledRequest: "bypass" })
+  productos = (await import("./mocks/productos-demo")).productosDemo
+} else if (import.meta.env.VITE_PRODUCTOS_DEMO === "true") {
+  // Solo la imagen de desarrollo local habilita estos datos.
+  // Las ventas se envian al backend, no a MSW.
+  productos = (await import("./mocks/productos-demo")).productosDemo
 }
-void iniciar()
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cliente}>
+    {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
+      <output className="block mx-auto max-w-3xl p-3 text-sm">
+        Entorno de demostración: productos y precios simulados; ventas en el backend local.
+      </output>
+    )}
+    {import.meta.env.PROD && productos && <Inventario productos={productos} />}
+    <RegistroVenta urlBase="" puedeOperar productos={productos} />
+  </QueryClientProvider>,
+)
