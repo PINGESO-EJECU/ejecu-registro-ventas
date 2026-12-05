@@ -11,7 +11,7 @@ catalog:
   "@types/react-dom": 19.2.2
   "@vitejs/plugin-react": 6.0.4
   lefthook: 2.1.10
-  msw: 2.15.0
+  msw: 3.0.9
   openapi-fetch: 0.15.2
   openapi-typescript: 7.13.0
   oxlint: 1.75.0
