@@ -21,10 +21,9 @@ Bearer, correlación e idempotencia. Todavía no se selecciona en el arranque.
 
 ## Productos oficial (Grupo 3)
 
-Copiar íntegramente `contracts/openapi.yaml` de `PINGESO-EJECU/ejecu-productos`
-como `productos-oficial.yaml` y registrar la revisión en `productos-oficial.origen.txt`.
-Generar el cliente con `make cliente-productos-oficial` (crear antes el directorio
-`apps/api/internal/clientes/productosoficial`). `GET /api/productos/{id}` devuelve
-la ficha del producto, sin precio comercial. `ProductosConPrecio` requiere una
-fuente de precios independiente acordada por los grupos. No activar en el arranque
-hasta disponer de esa fuente; no usar costo unitario ni precios de demostración.
+`productos-oficial.yaml` es la copia del contrato de `ejecu-productos` (rama `main`).
+`GET /api/productos/{id}` incluye `precio_venta` (nullable cuando no tiene precio),
+`costo_unitario` y `permite_venta`. Ventas usa `precio_venta` como precio base y
+guarda el valor aplicado en `precio_unitario` dentro del detalle histórico. El
+adaptador oficial está conectado en el arranque; rechaza productos inactivos,
+no vendibles o sin un precio positivo.

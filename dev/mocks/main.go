@@ -86,8 +86,8 @@ func rutas(abrir func(any, map[string]int64) func()) *http.ServeMux {
 	var mu sync.Mutex
 	saldos := map[string]int64{producto: 10, lapiz: 10}
 	productos := map[string]map[string]any{
-		producto: {"nombre": "Cuaderno de prueba", "precio_venta": 1500, "costo": 900, "vendible": true},
-		lapiz:    {"nombre": "Lápiz de prueba", "precio_venta": 500, "costo": 300, "vendible": true},
+		producto: {"id": producto, "nombre": "Cuaderno de prueba", "sku": "LIB-000001", "precio_venta": 1500, "costo_unitario": 900, "permite_venta": true, "activo": true, "costo": 900, "vendible": true},
+		lapiz:    {"id": lapiz, "nombre": "Lápiz de prueba", "sku": "LIB-000002", "precio_venta": 500, "costo_unitario": 300, "permite_venta": true, "activo": true, "costo": 300, "vendible": true},
 	}
 	type resultado struct {
 		Huella string

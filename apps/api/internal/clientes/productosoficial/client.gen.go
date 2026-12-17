@@ -145,6 +145,9 @@ type CrearProductoBody struct {
 	// Examples: 12990
 	CostoUnitario int64 `json:"costo_unitario"`
 
+	// PrecioVenta Precio base en pesos chilenos, IVA incluido; null cuando no tiene precio.
+	PrecioVenta json.RawMessage `json:"precio_venta"`
+
 	// DepartamentoId Departamento al que pertenece el producto. Define el prefijo del SKU; ver GET /api/departamentos.
 	//
 	// Examples: 1b4e28ba-2fa1-11d2-883f-0016d3cca427
