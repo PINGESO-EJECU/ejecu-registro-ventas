@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY apps/web/ apps/web/
 ARG VITE_PRODUCTOS_DEMO=false
 RUN VITE_PRODUCTOS_DEMO=$VITE_PRODUCTOS_DEMO pnpm --filter registro-ventas-web build
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.23@sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd AS servidor
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS servidor
 WORKDIR /src
 COPY apps/web/spa-server/main.go .
 ARG TARGETOS TARGETARCH
