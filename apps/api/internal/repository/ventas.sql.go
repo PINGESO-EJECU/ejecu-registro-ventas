@@ -9,8 +9,45 @@ import (
 	"context"
 )
 
+const anularVenta = `-- name: AnularVenta :one
+UPDATE ventas
+SET anulada_en = now(),
+    version = version + 1
+WHERE id = $1
+  AND version = $2
+  AND anulada_en IS NULL
+RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en
+`
+
+type AnularVentaParams struct {
+	ID      string
+	Version int32
+}
+
+// Anulacion logica (soft-delete) con control de concurrencia optimista.
+// Conserva la fila en 'ventas' y permite que la auditoria siga intacta.
+func (q *Queries) AnularVenta(ctx context.Context, arg AnularVentaParams) (Venta, error) {
+	row := q.db.QueryRow(ctx, anularVenta, arg.ID, arg.Version)
+	var i Venta
+	err := row.Scan(
+		&i.ID,
+		&i.VendedorID,
+		&i.Clave,
+		&i.Huella,
+		&i.Fecha,
+		&i.MedioPago,
+		&i.Estado,
+		&i.Total,
+		&i.AppID,
+		&i.Version,
+		&i.AnuladaEn,
+	)
+	return i, err
+}
+
 const auditar = `-- name: Auditar :exec
-INSERT INTO auditoria(venta_id,usuario_id,accion) VALUES($1,$2,$3)
+INSERT INTO auditoria (venta_id, usuario_id, accion)
+VALUES ($1, $2, $3)
 `
 
 type AuditarParams struct {
@@ -19,13 +56,43 @@ type AuditarParams struct {
 	Accion    string
 }
 
+// Registra la accion de auditoria basica (compatible con llamadas actuales).
 func (q *Queries) Auditar(ctx context.Context, arg AuditarParams) error {
 	_, err := q.db.Exec(ctx, auditar, arg.VentaID, arg.UsuarioID, arg.Accion)
 	return err
 }
 
+const auditarConDetalle = `-- name: AuditarConDetalle :exec
+INSERT INTO auditoria (venta_id, usuario_id, accion, detalle)
+VALUES ($1, $2, $3, $4)
+`
+
+type AuditarConDetalleParams struct {
+	VentaID   string
+	UsuarioID string
+	Accion    string
+	Detalle   []byte
+}
+
+// Registra la accion de auditoria junto con contexto adicional en JSONB
+// (ej. motivo de anulacion, cambios de detalle, app_id o request_id).
+func (q *Queries) AuditarConDetalle(ctx context.Context, arg AuditarConDetalleParams) error {
+	_, err := q.db.Exec(ctx, auditarConDetalle,
+		arg.VentaID,
+		arg.UsuarioID,
+		arg.Accion,
+		arg.Detalle,
+	)
+	return err
+}
+
 const cambiarEstado = `-- name: CambiarEstado :one
-UPDATE ventas SET estado=$2 WHERE id=$1 AND estado='pendiente' RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total
+UPDATE ventas
+SET estado = $2,
+    version = version + 1
+WHERE id = $1
+  AND estado = 'pendiente'
+RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en
 `
 
 type CambiarEstadoParams struct {
@@ -33,6 +100,8 @@ type CambiarEstadoParams struct {
 	Estado string
 }
 
+// Solo permite transicionar desde 'pendiente' (evita sobreescribir ventas ya
+// confirmadas o rechazadas por condiciones de carrera).
 func (q *Queries) CambiarEstado(ctx context.Context, arg CambiarEstadoParams) (Venta, error) {
 	row := q.db.QueryRow(ctx, cambiarEstado, arg.ID, arg.Estado)
 	var i Venta
@@ -45,12 +114,24 @@ func (q *Queries) CambiarEstado(ctx context.Context, arg CambiarEstadoParams) (V
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.AppID,
+		&i.Version,
+		&i.AnuladaEn,
 	)
 	return i, err
 }
 
 const crearDetalle = `-- name: CrearDetalle :exec
-INSERT INTO detalles_venta(venta_id,producto_id,nombre,cantidad,precio_unitario,costo_unitario,subtotal) VALUES($1,$2,$3,$4,$5,$6,$7)
+INSERT INTO detalles_venta (
+  venta_id,
+  producto_id,
+  nombre,
+  cantidad,
+  precio_unitario,
+  costo_unitario,
+  subtotal
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CrearDetalleParams struct {
@@ -63,6 +144,7 @@ type CrearDetalleParams struct {
 	Subtotal       int64
 }
 
+// Inserta una linea del detalle con el precio y costo historicos congelados.
 func (q *Queries) CrearDetalle(ctx context.Context, arg CrearDetalleParams) error {
 	_, err := q.db.Exec(ctx, crearDetalle,
 		arg.VentaID,
@@ -77,8 +159,10 @@ func (q *Queries) CrearDetalle(ctx context.Context, arg CrearDetalleParams) erro
 }
 
 const crearVenta = `-- name: CrearVenta :one
-INSERT INTO ventas(vendedor_id, clave, huella, medio_pago, total)
-VALUES($1,$2,$3,$4,$5) ON CONFLICT(vendedor_id,clave) DO NOTHING RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total
+INSERT INTO ventas (vendedor_id, clave, huella, medio_pago, total)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (vendedor_id, clave) DO NOTHING
+RETURNING id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en
 `
 
 type CrearVentaParams struct {
@@ -89,6 +173,8 @@ type CrearVentaParams struct {
 	Total      int64
 }
 
+// Inserta una venta nueva. ON CONFLICT evita duplicados concurrentes para la
+// misma dupla (vendedor_id, clave) de idempotencia.
 func (q *Queries) CrearVenta(ctx context.Context, arg CrearVentaParams) (Venta, error) {
 	row := q.db.QueryRow(ctx, crearVenta,
 		arg.VendedorID,
@@ -107,14 +193,20 @@ func (q *Queries) CrearVenta(ctx context.Context, arg CrearVentaParams) (Venta, 
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.AppID,
+		&i.Version,
+		&i.AnuladaEn,
 	)
 	return i, err
 }
 
 const detalles = `-- name: Detalles :many
-SELECT venta_id, producto_id, nombre, cantidad, precio_unitario, costo_unitario, subtotal FROM detalles_venta WHERE venta_id=$1 ORDER BY producto_id
+SELECT venta_id, producto_id, nombre, cantidad, precio_unitario, costo_unitario, subtotal FROM detalles_venta
+WHERE venta_id = $1
+ORDER BY producto_id
 `
 
+// Lista el detalle de productos de una venta en orden determinista.
 func (q *Queries) Detalles(ctx context.Context, ventaID string) ([]DetallesVentum, error) {
 	rows, err := q.db.Query(ctx, detalles, ventaID)
 	if err != nil {
@@ -144,7 +236,11 @@ func (q *Queries) Detalles(ctx context.Context, ventaID string) ([]DetallesVentu
 }
 
 const listar = `-- name: Listar :many
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE estado='confirmada' ORDER BY fecha DESC,id DESC LIMIT $1 OFFSET $2
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en FROM ventas
+WHERE estado = 'confirmada'
+  AND anulada_en IS NULL
+ORDER BY fecha DESC, id DESC
+LIMIT $1 OFFSET $2
 `
 
 type ListarParams struct {
@@ -152,6 +248,7 @@ type ListarParams struct {
 	Offset int32
 }
 
+// Lista ventas confirmadas que no hayan sido anuladas logicamente.
 func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error) {
 	rows, err := q.db.Query(ctx, listar, arg.Limit, arg.Offset)
 	if err != nil {
@@ -170,6 +267,9 @@ func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error)
 			&i.MedioPago,
 			&i.Estado,
 			&i.Total,
+			&i.AppID,
+			&i.Version,
+			&i.AnuladaEn,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +282,8 @@ func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error)
 }
 
 const porClave = `-- name: PorClave :one
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE vendedor_id=$1 AND clave=$2
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en FROM ventas
+WHERE vendedor_id = $1 AND clave = $2
 `
 
 type PorClaveParams struct {
@@ -190,6 +291,7 @@ type PorClaveParams struct {
 	Clave      string
 }
 
+// Recupera una venta existente por vendedor y clave de idempotencia.
 func (q *Queries) PorClave(ctx context.Context, arg PorClaveParams) (Venta, error) {
 	row := q.db.QueryRow(ctx, porClave, arg.VendedorID, arg.Clave)
 	var i Venta
@@ -202,14 +304,19 @@ func (q *Queries) PorClave(ctx context.Context, arg PorClaveParams) (Venta, erro
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.AppID,
+		&i.Version,
+		&i.AnuladaEn,
 	)
 	return i, err
 }
 
 const porID = `-- name: PorID :one
-SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total FROM ventas WHERE id=$1
+SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en FROM ventas
+WHERE id = $1
 `
 
+// Obtiene una venta por su UUID.
 func (q *Queries) PorID(ctx context.Context, id string) (Venta, error) {
 	row := q.db.QueryRow(ctx, porID, id)
 	var i Venta
@@ -222,6 +329,9 @@ func (q *Queries) PorID(ctx context.Context, id string) (Venta, error) {
 		&i.MedioPago,
 		&i.Estado,
 		&i.Total,
+		&i.AppID,
+		&i.Version,
+		&i.AnuladaEn,
 	)
 	return i, err
 }

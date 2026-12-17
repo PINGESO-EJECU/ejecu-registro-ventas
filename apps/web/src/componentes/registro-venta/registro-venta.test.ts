@@ -31,7 +31,9 @@ it("registra, reintenta y consulta la misma venta", async () => {
   expect(
     (await cliente.GET("/api/ventas/{id}", { params: { path: { id: venta.id } } })).data,
   ).toEqual(venta)
-  await expect(registrar(base, { ...entrada, medio_pago: "credito" }, "compra")).rejects.toThrow()
+  await expect(
+    registrar(base, { ...entrada, medio_pago: "credito" }, "compra"),
+  ).rejects.toThrow()
 })
 
 it("informa el error cuando el producto no existe", async () => {
@@ -45,31 +47,40 @@ it("informa el error cuando el producto no existe", async () => {
   ).rejects.toThrow()
 })
 
-it.each([404, 422, 409])("permite corregir un rechazo inicial HTTP %i", async (estado) => {
-  servidor.use(
-    http.post(`${base}/api/ventas`, () =>
-      HttpResponse.json(
-        { title: estado === 409 ? "Stock insuficiente" : "Solicitud rechazada", status: estado },
-        { status: estado },
+it.each([404, 422, 409])(
+  "permite corregir un rechazo inicial HTTP %i",
+  async (estado) => {
+    servidor.use(
+      http.post(`${base}/api/ventas`, () =>
+        HttpResponse.json(
+          {
+            title: estado === 409 ? "Stock insuficiente" : "Solicitud rechazada",
+            status: estado,
+          },
+          { status: estado },
+        ),
       ),
-    ),
-  )
-  const error = await registrar(base, entrada, "rechazo").catch((e: unknown) => e)
-  expect(error).toBeInstanceOf(ErrorRegistroVenta)
-  expect(puedeCorregir(error, false)).toBe(true)
-  expect(puedeCorregir(error, true)).toBe(false)
-})
+    )
+    const error = await registrar(base, entrada, "rechazo").catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ErrorRegistroVenta)
+    expect(puedeCorregir(error, false)).toBe(true)
+    expect(puedeCorregir(error, true)).toBe(false)
+  },
+)
 
-it.each([409, 500, 503])("conserva la clave ante un resultado incierto HTTP %i", async (estado) => {
-  servidor.use(
-    http.post(`${base}/api/ventas`, () =>
-      HttpResponse.json({ title: "Error", status: estado }, { status: estado }),
-    ),
-  )
-  const error = await registrar(base, entrada, "incierto").catch((e: unknown) => e)
-  expect(error).toBeInstanceOf(ErrorRegistroVenta)
-  expect(puedeCorregir(error, false)).toBe(false)
-})
+it.each([409, 500, 503])(
+  "conserva la clave ante un resultado incierto HTTP %i",
+  async (estado) => {
+    servidor.use(
+      http.post(`${base}/api/ventas`, () =>
+        HttpResponse.json({ title: "Error", status: estado }, { status: estado }),
+      ),
+    )
+    const error = await registrar(base, entrada, "incierto").catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ErrorRegistroVenta)
+    expect(puedeCorregir(error, false)).toBe(false)
+  },
+)
 
 it("conserva la clave ante un error de red", async () => {
   servidor.use(http.post(`${base}/api/ventas`, () => HttpResponse.error()))
@@ -89,10 +100,15 @@ it("registra dos productos con sus propios precios y conserva el reintento", asy
   expect(venta.total).toBe(4500)
   expect(venta.detalles).toHaveLength(2)
   expect(
-    (await registrar(base, { ...entrada, productos: [...productos].reverse() }, "varios")).id,
+    (await registrar(base, { ...entrada, productos: [...productos].reverse() }, "varios"))
+      .id,
   ).toBe(venta.id)
   await expect(
-    registrar(base, { ...entrada, productos: [{ producto_id: lapiz, cantidad: 8 }] }, "exceso"),
+    registrar(
+      base,
+      { ...entrada, productos: [{ producto_id: lapiz, cantidad: 8 }] },
+      "exceso",
+    ),
   ).rejects.toThrow("Stock insuficiente")
   expect(
     (
@@ -152,7 +168,11 @@ it("devuelve el producto reemplazado y repone el stock al borrar sin duplicarlo"
     registrar(base, { ...entrada, productos: productos(id, n) }, crypto.randomUUID())
   const v = await comprar(productoDemo, 2)
   const leer = async () =>
-    (await clienteVentas(base).GET("/api/ventas/{id}", { params: { path: { id: v.id } } })).data!
+    (
+      await clienteVentas(base).GET("/api/ventas/{id}", {
+        params: { path: { id: v.id } },
+      })
+    ).data!
   await cambiarVenta(base, v, productos(productoDemo, 10))
   await expect(comprar(productoDemo, 1)).rejects.toThrow()
   await expect(cambiarVenta(base, await leer(), productos(lapiz, 11))).rejects.toThrow()

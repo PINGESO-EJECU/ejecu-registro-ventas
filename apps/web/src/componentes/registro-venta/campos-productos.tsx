@@ -51,7 +51,11 @@ export function CamposProductos({
                 <select required {...selector}>
                   <option value="">Seleccionar producto</option>
                   {productos.map((p) => (
-                    <option key={p.id} value={p.id} disabled={!precioValido(p.precioVenta)}>
+                    <option
+                      key={p.id}
+                      value={p.id}
+                      disabled={!precioValido(p.precioVenta)}
+                    >
                       {p.nombre}
                       {p.sku ? ` (${p.sku})` : ""}
                       {!precioValido(p.precioVenta) ? " — sin precio" : ""}
@@ -73,11 +77,17 @@ export function CamposProductos({
             {catalogo !== undefined && (
               <div className="min-w-28 text-sm">
                 {!productos && <p>{producto?.nombre}</p>}
-                <p>Unitario: {precioValido(precio) ? formatoPesos.format(precio) : "—"}</p>
+                <p>
+                  Unitario: {precioValido(precio) ? formatoPesos.format(precio) : "—"}
+                </p>
                 <p>Subtotal: {subtotal ? formatoPesos.format(subtotal.total) : "—"}</p>
               </div>
             )}
-            <Button type="button" disabled={fields.length === 1} onClick={() => remove(i)}>
+            <Button
+              type="button"
+              disabled={fields.length === 1}
+              onClick={() => remove(i)}
+            >
               Quitar
             </Button>
           </div>

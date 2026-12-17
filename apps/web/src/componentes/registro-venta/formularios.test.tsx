@@ -29,7 +29,9 @@ const venta: Venta = {
 function mostrar(vista: ReactNode, ventas: Venta[] = []) {
   const cliente = new QueryClient()
   cliente.setQueryData(["ventas", "", 0], ventas)
-  return renderToStaticMarkup(<QueryClientProvider client={cliente}>{vista}</QueryClientProvider>)
+  return renderToStaticMarkup(
+    <QueryClientProvider client={cliente}>{vista}</QueryClientProvider>,
+  )
 }
 it("muestra el catálogo, bloquea productos sin precio y permite operar ventas confirmadas", () => {
   const html = mostrar(
@@ -128,8 +130,13 @@ it("recupera las cantidades pendientes y muestra los errores sin aceptar otra ed
   expect(html).not.toContain("Guardar cambios")
 })
 it("un borrado pendiente ofrece reintento en lugar de una nueva eliminación", () => {
-  const v = { ...venta, cambio_pendiente: { usuario: "yo", borrar: true, productos: null } }
-  const html = mostrar(<PanelCambio {...panel} v={v} cambio={{ venta: v, borrar: true }} />)
+  const v = {
+    ...venta,
+    cambio_pendiente: { usuario: "yo", borrar: true, productos: null },
+  }
+  const html = mostrar(
+    <PanelCambio {...panel} v={v} cambio={{ venta: v, borrar: true }} />,
+  )
   expect(html).toContain("Reintentar borrado pendiente")
   expect(html).not.toContain("Eliminar definitivamente")
 })
@@ -138,7 +145,9 @@ it("solo guardar envía el formulario de edición y los avisos usan output", () 
   const editor = mostrar(<PanelCambio {...panel} productos={productosDemo} />)
   expect(editor.match(/<button[^>]*type="submit"/g)).toHaveLength(1)
   expect(editor).toMatch(/<button[^>]*type="submit"[^>]*>Guardar cambios/)
-  const registro = mostrar(<RegistroVenta urlBase="" puedeOperar productos={[]} />, [venta])
+  const registro = mostrar(<RegistroVenta urlBase="" puedeOperar productos={[]} />, [
+    venta,
+  ])
   expect(registro).toContain("<output>No hay productos disponibles.</output>")
   for (const boton of (registro + editor).match(/<button[^>]*>/g) ?? []) {
     expect(boton).toMatch(/type="(button|submit)"/)
