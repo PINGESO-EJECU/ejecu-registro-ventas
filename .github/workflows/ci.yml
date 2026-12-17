@@ -115,9 +115,9 @@ jobs:
         with:
           push: true
           file: apps/api/Dockerfile
-          tags: ghcr.io/${{ github.actor }}/registro-ventas-api:${{ GITHUB_SHA::7 }}
+          tags: ghcr.io/${{ github.actor }}/registro-ventas-api:${{ github.sha }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: true
           file: apps/web/Dockerfile
-          tags: ghcr.io/${{ github.actor }}/registro-ventas-web:${{ GITHUB_SHA::7 }}
+          tags: ghcr.io/${{ github.actor }}/registro-ventas-web:${{ github.sha }}
