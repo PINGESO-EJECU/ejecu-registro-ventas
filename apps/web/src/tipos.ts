@@ -165,13 +165,6 @@ export interface components {
             precio_venta: number;
         };
         ProductoCatalogo: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/schemas/ProductoCatalogo.json
-             */
-            readonly $schema?: string;
-            /** Format: uuid */
             id: string;
             nombre: string;
             /** Format: int64 */
