@@ -88,11 +88,6 @@ jobs:
           tags: api:ci
           build-args: |
             VERSION=${{ github.sha }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          load: true
-          file: apps/web/Dockerfile
-          tags: web:ci
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           {
@@ -102,6 +97,25 @@ jobs:
             ignore-unfixed: true,
             exit-code: "1",
           }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          file: apps/api/Dockerfile.migrate
+          tags: migrate:ci
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          {
+            version: "${{ env.TRIVY_VERSION }}",
+            image-ref: "migrate:ci",
+            severity: "HIGH,CRITICAL",
+            ignore-unfixed: true,
+            exit-code: "1",
+          }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          file: apps/web/Dockerfile
+          tags: web:ci
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           {
@@ -129,6 +143,12 @@ jobs:
           push: true
           file: apps/api/Dockerfile
           tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-api:${{ steps.meta.outputs.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
+        with:
+          push: true
+          file: apps/api/Dockerfile.migrate
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-migrate:${{ steps.meta.outputs.sha }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         if: github.ref_name == 'main'
         with:
