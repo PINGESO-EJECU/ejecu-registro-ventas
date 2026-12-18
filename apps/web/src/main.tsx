@@ -76,9 +76,9 @@ function Aplicacion() {
   return (
     <>
       {!usarProductosMSW && !usarProductosDemo && consulta.isLoading && (
-        <p className="mx-auto max-w-3xl px-6 pt-4" role="status">
+        <output className="mx-auto max-w-3xl px-6 pt-4">
           Cargando productos…
-        </p>
+        </output>
       )}
       {!usarProductosMSW && !usarProductosDemo && consulta.isError && (
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-6 pt-4" role="alert">
@@ -92,9 +92,9 @@ function Aplicacion() {
         !usarProductosDemo &&
         consulta.isSuccess &&
         productos.length === 0 && (
-          <p className="mx-auto max-w-3xl px-6 pt-4" role="status">
+          <output className="mx-auto max-w-3xl px-6 pt-4">
             No hay productos habilitados para la venta en Productos.
-          </p>
+          </output>
         )}
       {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
         <output className="block mx-auto max-w-3xl p-3 text-sm">
