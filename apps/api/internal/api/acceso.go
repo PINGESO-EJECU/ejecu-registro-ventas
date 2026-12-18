@@ -48,7 +48,7 @@ func (auth Autenticacion) proteger(a huma.API, permiso string, op huma.Operation
 			return
 		}
 		c := ConUsuario(ctx.Context(), claims.Subject)
-		next(huma.WithContext(ctx, clientes.ConCredencial(c, clientes.Credencial{JWT: token, RequestID: r.Header.Get("X-Request-Id")})))
+		next(huma.WithContext(ctx, clientes.ConCredencial(c, clientes.Credencial{JWT: token, RequestID: r.Header.Get(cabeceraRequestID)})))
 	}}
 	return op
 }

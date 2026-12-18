@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const cabeceraRequestID = "X-Request-Id"
+
 // ConfiguracionSeguridad define los origenes permitidos para proteger
 // endpoints que usan cookies HttpOnly contra ataques CSRF.
 type ConfiguracionSeguridad struct {
@@ -27,11 +29,11 @@ func NuevaConfiguracionSeguridad(frontendURL string) ConfiguracionSeguridad {
 }
 
 // MiddlewareSeguridad aplica protecciones transversales en cada request HTTP:
-// 1. Asegura X-Request-Id para correlacionar logs entre microservicios (DAS).
-// 2. Elimina cabeceras de identidad falsificables enviadas por clientes externos
-//    (anti-spoofing: la identidad SOLO puede venir del JWT validado por JWKS).
-// 3. Verifica Origin en metodos que mutan estado (anti-CSRF con cookies HttpOnly).
-// 4. Agrega cabeceras defensivas basicas.
+//  1. Asegura X-Request-Id para correlacionar logs entre microservicios (DAS).
+//  2. Elimina cabeceras de identidad falsificables enviadas por clientes externos
+//     (anti-spoofing: la identidad SOLO puede venir del JWT validado por JWKS).
+//  3. Verifica Origin en metodos que mutan estado (anti-CSRF con cookies HttpOnly).
+//  4. Agrega cabeceras defensivas basicas.
 func (c ConfiguracionSeguridad) MiddlewareSeguridad(siguiente http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Cabeceras defensivas minimas para evitar MIME sniffing y clickjacking.
@@ -40,10 +42,10 @@ func (c ConfiguracionSeguridad) MiddlewareSeguridad(siguiente http.Handler) http
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
 		// Si el gateway no envio X-Request-Id, generamos uno criptograficamente aleatorio.
-		if strings.TrimSpace(r.Header.Get("X-Request-Id")) == "" {
-			r.Header.Set("X-Request-Id", generarIDRequest())
+		if strings.TrimSpace(r.Header.Get(cabeceraRequestID)) == "" {
+			r.Header.Set(cabeceraRequestID, generarIDRequest())
 		}
-		w.Header().Set("X-Request-Id", r.Header.Get("X-Request-Id"))
+		w.Header().Set(cabeceraRequestID, r.Header.Get(cabeceraRequestID))
 
 		// ANTI-SPOOFING: eliminamos cualquier cabecera comun de suplantacion de identidad
 		// antes de llegar a los handlers. Asi ningun cliente puede hacerse pasar por otro
