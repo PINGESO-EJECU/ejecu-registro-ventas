@@ -24,7 +24,9 @@ const go = new Map()
 const salida = [modo]
 for (const [bloque, visitas] of bloques) {
   salida.push(bloque + " " + visitas)
-  const [ruta, inicio, , fin, columna] = bloque.match(/^(.+):(\d+)\.(\d+),(\d+)\.(\d+)/).slice(1)
+  const [ruta, inicio, , fin, columna] = bloque
+    .match(/^(.+):(\d+)\.(\d+),(\d+)\.(\d+)/)
+    .slice(1)
   const fuente = archivos.get(ruta)
   for (let n = Number(inicio); n <= Number(fin) - Number(columna === "1"); n++) {
     const texto = fuente[n - 1].trim()

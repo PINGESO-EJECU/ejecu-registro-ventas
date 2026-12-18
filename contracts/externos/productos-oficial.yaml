@@ -45,6 +45,13 @@ components:
           examples:
             - true
           type: boolean
+        precio_venta:
+          description: Nuevo precio de venta en pesos chilenos, entero, IVA incluido. Si el producto queda a la venta, debe ser mayor que cero.
+          examples:
+            - 15990
+          format: int64
+          minimum: 0
+          type: integer
         tipo_impuesto:
           description: Nuevo tratamiento tributario del producto.
           enum:
@@ -127,6 +134,13 @@ components:
           examples:
             - true
           type: boolean
+        precio_venta:
+          description: Precio de venta en pesos chilenos, entero, IVA incluido. Obligatorio si permite_venta es true.
+          examples:
+            - 15990
+          format: int64
+          minimum: 0
+          type: integer
         tipo_impuesto:
           description: Tratamiento tributario del producto.
           enum:
@@ -382,6 +396,15 @@ components:
           examples:
             - true
           type: boolean
+        precio_venta:
+          description: Precio de venta en pesos chilenos, entero, IVA incluido. Es null si el producto no tiene precio; un producto a la venta siempre lo tiene.
+          examples:
+            - 15990
+          format: int64
+          minimum: 0
+          type:
+            - integer
+            - "null"
         sku:
           description: SKU autogenerado a partir del departamento. Es inmutable.
           examples:
@@ -404,6 +427,7 @@ components:
         - nombre
         - categoria_ids
         - costo_unitario
+        - precio_venta
         - tipo_impuesto
         - permite_venta
         - activo

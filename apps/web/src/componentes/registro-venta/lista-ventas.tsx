@@ -2,7 +2,12 @@ import { CamposProductos } from "./campos-productos"
 import { useState } from "react"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useForm, useWatch, useFieldArray } from "react-hook-form"
-import { cambiarVenta, clienteVentas, type Entrada, type Venta } from "./registro-venta.api"
+import {
+  cambiarVenta,
+  clienteVentas,
+  type Entrada,
+  type Venta,
+} from "./registro-venta.api"
 import { formatoPesos, resumirVenta, type ProductoSeleccionable } from "./resumen-venta"
 
 type Opciones = { urlBase: string; productos?: readonly ProductoSeleccionable[] }
@@ -100,42 +105,46 @@ export function ListaVentas({
             </div>
             <strong className="mr-2">{pesos(v.total)}</strong>
             {puedeOperar &&
-              (v.cambio_pendiente ? [v.cambio_pendiente.borrar] : [false, true]).map((borrar) => {
-                const accion = borrar ? "Eliminar" : "Editar"
-                return (
-                  <button
-                    type="button"
-                    key={accion}
-                    title={accion}
-                    aria-label={accion + " venta " + v.id}
-                    disabled={!!cambio || lista.isFetching}
-                    onClick={() => abrir(v, borrar)}
-                    className={
-                      borrar ? "text-red-700 hover:bg-red-50" : "text-blue-700 hover:bg-blue-50"
-                    }
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
+              (v.cambio_pendiente ? [v.cambio_pendiente.borrar] : [false, true]).map(
+                (borrar) => {
+                  const accion = borrar ? "Eliminar" : "Editar"
+                  return (
+                    <button
+                      type="button"
+                      key={accion}
+                      title={accion}
+                      aria-label={accion + " venta " + v.id}
+                      disabled={!!cambio || lista.isFetching}
+                      onClick={() => abrir(v, borrar)}
+                      className={
+                        borrar
+                          ? "text-red-700 hover:bg-red-50"
+                          : "text-blue-700 hover:bg-blue-50"
+                      }
                     >
-                      <path
-                        d={
-                          borrar
-                            ? "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
-                            : "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"
-                        }
-                      />
-                    </svg>
-                  </button>
-                )
-              })}
+                      <svg
+                        aria-hidden="true"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      >
+                        <path
+                          d={
+                            borrar
+                              ? "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
+                              : "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"
+                          }
+                        />
+                      </svg>
+                    </button>
+                  )
+                },
+              )}
           </div>
           <ul className="mt-3 border-t border-slate-100 pt-2 text-sm">
             {v.detalles?.map((d) => (
@@ -255,7 +264,9 @@ function AccionCambio({
         onClick={() =>
           guardar.mutate({
             venta: v,
-            items: v.cambio_pendiente?.borrar ? undefined : (v.cambio_pendiente?.productos ?? []),
+            items: v.cambio_pendiente?.borrar
+              ? undefined
+              : (v.cambio_pendiente?.productos ?? []),
           })
         }
       >
@@ -290,7 +301,10 @@ function Editor({
   const originales = venta.detalles ?? []
   const { control, register, handleSubmit } = useForm<Entrada>({
     defaultValues: {
-      productos: originales.map(({ producto_id, cantidad }) => ({ producto_id, cantidad })),
+      productos: originales.map(({ producto_id, cantidad }) => ({
+        producto_id,
+        cantidad,
+      })),
     },
   })
   const { fields, append, remove } = useFieldArray({ control, name: "productos" })
@@ -335,7 +349,9 @@ function Editor({
       {precios.some((p) => p.isError) && (
         <p role="alert">No se pudo consultar el precio. Revisa el UUID.</p>
       )}
-      <strong aria-live="polite">Total estimado {resumen ? pesos(resumen.total) : "—"}</strong>
+      <strong aria-live="polite">
+        Total estimado {resumen ? pesos(resumen.total) : "—"}
+      </strong>
       <button type="submit" className="bg-blue-700 text-white" disabled={!resumen}>
         Guardar cambios
       </button>

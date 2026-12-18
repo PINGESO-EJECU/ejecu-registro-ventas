@@ -1,7 +1,8 @@
 import createClient from "openapi-fetch"
 import type { paths } from "../../tipos"
 
-export type Entrada = paths["/api/ventas"]["post"]["requestBody"]["content"]["application/json"]
+export type Entrada =
+  paths["/api/ventas"]["post"]["requestBody"]["content"]["application/json"]
 
 export class ErrorRegistroVenta extends Error {
   constructor(
@@ -35,13 +36,21 @@ export async function registrar(urlBase: string, body: Entrada, clave: string) {
         (mensaje) => mensaje?.toLowerCase().trim() === "stock insuficiente",
       )
     if (estado === 404) {
-      throw new ErrorRegistroVenta("Producto no encontrado. Revisa los datos.", estado, true)
+      throw new ErrorRegistroVenta(
+        "Producto no encontrado. Revisa los datos.",
+        estado,
+        true,
+      )
     }
     if (estado === 422) {
       throw new ErrorRegistroVenta("Datos inválidos. Revisa la venta.", estado, true)
     }
     if (stockInsuficiente) {
-      throw new ErrorRegistroVenta("Stock insuficiente. Ajusta las cantidades.", estado, true)
+      throw new ErrorRegistroVenta(
+        "Stock insuficiente. Ajusta las cantidades.",
+        estado,
+        true,
+      )
     }
     throw new ErrorRegistroVenta(
       "No se confirmó la venta. Reintenta con la misma clave para evitar duplicados.",

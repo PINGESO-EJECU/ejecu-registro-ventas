@@ -108,7 +108,7 @@ func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
 		if e != nil {
 			return nil, problema(e)
 		}
-		if !p.Vendible || p.Precio < 0 {
+		if !p.Vendible || p.Precio <= 0 {
 			return nil, problema(service.ErrInvalido)
 		}
 		return &PrecioSalida{Precio{p.Nombre, p.Precio}}, nil

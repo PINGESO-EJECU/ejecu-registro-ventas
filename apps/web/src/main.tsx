@@ -4,13 +4,19 @@ import { RegistroVenta } from "./componentes/registro-venta/registro-venta"
 import type { ProductoSeleccionable } from "./componentes/registro-venta/resumen-venta"
 import "./estilos.css"
 const cliente = new QueryClient()
-function Inventario({ productos }: { readonly productos: readonly ProductoSeleccionable[] }) {
+function Inventario({
+  productos,
+}: {
+  readonly productos: readonly ProductoSeleccionable[]
+}) {
   const consulta = useQuery({
     queryKey: ["inventario-dev"],
     queryFn: () =>
       Promise.all(
         productos.map(async (p) => {
-          const r = await fetch("/inventario-dev?producto_id=" + p.id, { cache: "no-store" })
+          const r = await fetch("/inventario-dev?producto_id=" + p.id, {
+            cache: "no-store",
+          })
           if (!r.ok) throw new Error("No se pudo consultar el stock")
           const { cantidad } = await r.json()
           return p.nombre + ": " + cantidad
@@ -40,7 +46,8 @@ createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={cliente}>
     {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
       <output className="block mx-auto max-w-3xl p-3 text-sm">
-        Entorno de demostración: productos y precios simulados; ventas en el backend local.
+        Entorno de demostración: productos y precios simulados; ventas en el backend
+        local.
       </output>
     )}
     {import.meta.env.PROD && productos && <Inventario productos={productos} />}

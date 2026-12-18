@@ -75,13 +75,18 @@ func TestVentaE2E(t *testing.T) {
 	if saldo.Load() != 10 {
 		t.Fatal(saldo.Load())
 	}
-	var restos int
-	err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM detalles_venta WHERE venta_id=$1)
- + (SELECT count(*) FROM cambios_stock WHERE venta_id=$1)
- + (SELECT count(*) FROM auditoria WHERE venta_id=$1)
- + (SELECT count(*) FROM movimientos_stock WHERE venta_id=$1)`, venta.ID).Scan(&restos)
-	if err != nil || restos != 0 || descuentos.Load() != 1 {
-		t.Fatalf("restos=%d descuentos=%d error=%v", restos, descuentos.Load(), err)
+	var detalles, cambios, auditorias, movimientos, clavesEliminadas int
+	err := db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM detalles_venta WHERE venta_id=$1),
+ (SELECT count(*) FROM cambios_stock WHERE venta_id=$1),
+ (SELECT count(*) FROM auditoria WHERE venta_id=$1),
+ (SELECT count(*) FROM movimientos_stock WHERE venta_id=$1),
+ (SELECT count(*) FROM claves_eliminadas WHERE clave=$2)`, venta.ID, cliente.clave).Scan(
+		&detalles, &cambios, &auditorias, &movimientos, &clavesEliminadas,
+	)
+	if err != nil || detalles != 0 || cambios != 0 || auditorias != 3 || movimientos != 0 || clavesEliminadas != 1 || descuentos.Load() != 1 {
+		t.Fatalf("detalles=%d cambios=%d auditorias=%d movimientos=%d claves_eliminadas=%d descuentos=%d error=%v",
+			detalles, cambios, auditorias, movimientos, clavesEliminadas, descuentos.Load(), err)
 	}
 }
 
@@ -89,7 +94,7 @@ func proveedoresVentas(descuentos, saldo *atomic.Int32) *http.ServeMux {
 	proveedores := http.NewServeMux()
 	proveedores.HandleFunc("GET /api/productos/33333333-3333-4333-8333-333333333333", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"nombre":"Cuaderno","precio_venta":1500,"costo":900,"vendible":true}`)
+		fmt.Fprint(w, `{"id":"33333333-3333-4333-8333-333333333333","nombre":"Cuaderno","sku":"LIB-000001","costo_unitario":900,"precio_venta":1500,"activo":true,"permite_venta":true,"costo":900,"vendible":true}`)
 	})
 	proveedores.HandleFunc("POST /api/stock/salidas", func(w http.ResponseWriter, r *http.Request) {
 		var salida struct{ Productos []service.Item }
