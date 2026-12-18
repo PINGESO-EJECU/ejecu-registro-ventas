@@ -86,7 +86,7 @@ func (registro *registroIndividual) rutas() *http.ServeMux {
 	proveedores := http.NewServeMux()
 	proveedores.HandleFunc("GET /api/productos/"+producto, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"nombre":"Cuaderno","precio_venta":1500,"costo":900,"vendible":true}`)
+		fmt.Fprint(w, `{"id":"33333333-3333-4333-8333-333333333333","nombre":"Cuaderno","sku":"LIB-000001","costo_unitario":900,"precio_venta":1500,"activo":true,"permite_venta":true}`)
 	})
 	proveedores.HandleFunc("POST /api/stock/salidas", func(w http.ResponseWriter, r *http.Request) {
 		registro.mu.Lock()
