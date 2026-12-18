@@ -70,6 +70,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          trivyignores: ".trivyignore"
 
   imagen:
     needs: [calidad, seguridad]
@@ -96,6 +97,7 @@ jobs:
             severity: "HIGH,CRITICAL",
             ignore-unfixed: true,
             exit-code: "1",
+            trivyignores: ".trivyignore"
           }
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -110,6 +112,7 @@ jobs:
             severity: "HIGH,CRITICAL",
             ignore-unfixed: true,
             exit-code: "1",
+            trivyignores: ".trivyignore"
           }
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -124,6 +127,7 @@ jobs:
             severity: "HIGH,CRITICAL",
             ignore-unfixed: true,
             exit-code: "1",
+            trivyignores: ".trivyignore"
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
       - id: meta
