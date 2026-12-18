@@ -70,6 +70,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          trivyignores: ".trivyignore"
 
   imagen:
     needs: [calidad, seguridad]
@@ -81,6 +82,8 @@ jobs:
       packages: write
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           load: true
@@ -88,6 +91,31 @@ jobs:
           tags: api:ci
           build-args: |
             VERSION=${{ github.sha }}
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          {
+            version: "${{ env.TRIVY_VERSION }}",
+            image-ref: "api:ci",
+            severity: "HIGH,CRITICAL",
+            ignore-unfixed: true,
+            exit-code: "1",
+            trivyignores: ".trivyignore"
+          }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          file: apps/api/Dockerfile.migrate
+          tags: migrate:ci
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          {
+            version: "${{ env.TRIVY_VERSION }}",
+            image-ref: "migrate:ci",
+            severity: "HIGH,CRITICAL",
+            ignore-unfixed: true,
+            exit-code: "1",
+            trivyignores: ".trivyignore"
+          }
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           load: true
@@ -97,19 +125,11 @@ jobs:
         with:
           {
             version: "${{ env.TRIVY_VERSION }}",
-            image-ref: "api:ci",
-            severity: "HIGH,CRITICAL",
-            ignore-unfixed: true,
-            exit-code: "1",
-          }
-      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        with:
-          {
-            version: "${{ env.TRIVY_VERSION }}",
             image-ref: "web:ci",
             severity: "HIGH,CRITICAL",
             ignore-unfixed: true,
             exit-code: "1",
+            trivyignores: ".trivyignore"
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
       - id: meta
@@ -129,6 +149,12 @@ jobs:
           push: true
           file: apps/api/Dockerfile
           tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-api:${{ steps.meta.outputs.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
+        with:
+          push: true
+          file: apps/api/Dockerfile.migrate
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-migrate:${{ steps.meta.outputs.sha }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         if: github.ref_name == 'main'
         with:
