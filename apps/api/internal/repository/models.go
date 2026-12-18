@@ -30,19 +30,6 @@ type ClavesEliminada struct {
 	Clave      string
 }
 
-type CambiosStock struct {
-	ID        string
-	VentaID   string
-	Pendiente bool
-	Plan      []byte
-	Fecha     pgtype.Timestamptz
-}
-
-type ClavesEliminada struct {
-	VendedorID string
-	Clave      string
-}
-
 type DetallesVentum struct {
 	VentaID        string
 	ProductoID     string
