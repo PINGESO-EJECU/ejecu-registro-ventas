@@ -12,6 +12,8 @@ env:
   GOVULNCHECK_VERSION: v1.9.0
   OASDIFF_VERSION: v1.35.0
   DOCKLE_VERSION: v0.4.15
+  DOCKER_REGISTRY: ghcr.io
+  DOCKER_IMAGE: ${{ github.repository }}
 
 jobs:
   calidad:
@@ -72,10 +74,25 @@ jobs:
   imagen:
     needs: [calidad, seguridad]
     runs-on: [ubuntu-24.04]
+    outputs:
+      output1: ${{ steps.step1.outputs.test }}
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build --pull -f apps/api/Dockerfile --build-arg VERSION=${GITHUB_SHA::7} -t api:ci .
-      - run: docker build --pull -f apps/web/Dockerfile -t web:ci .
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          file: apps/api/Dockerfile
+          tags: api:ci
+          build-args: |
+            VERSION=${{ github.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          load: true
+          file: apps/web/Dockerfile
+          tags: web:ci
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           {
@@ -95,3 +112,26 @@ jobs:
             exit-code: "1",
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
+      - id: meta
+        if: github.ref_name == 'main'
+        run: |
+          echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        if: github.ref_name == 'main'
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ steps.meta.outputs.owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
+        with:
+          push: true
+          file: apps/api/Dockerfile
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-api:${{ steps.meta.outputs.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
+        with:
+          push: true
+          file: apps/web/Dockerfile
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-web:${{ steps.meta.outputs.sha }}
