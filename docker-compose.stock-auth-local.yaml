@@ -9,11 +9,18 @@ services:
 
   backend:
     environment:
-      AUTH_JWKS_URL: http://registro-ventas-mocks:8080/jwks
-      AUTH_ISSUER: registro-ventas-dev
-      AUTH_AUDIENCE: registro-ventas
+      AUTH_JWKS_URL: http://identidad:8080/.well-known/jwks.json
+      AUTH_ISSUER: base-tecnica-grupo6
+      AUTH_AUDIENCE: stock
       PRODUCTOS_URL: http://ejecu-productos-backend-1:8080
     networks:
       default:
         aliases:
           - stock-api
+      productos: {}
+      identidad: {}
+
+networks:
+  identidad:
+    name: pingeso-integracion
+    external: true

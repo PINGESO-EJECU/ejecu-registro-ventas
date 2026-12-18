@@ -1,4 +1,4 @@
-# Une Registro-ventas con Productos y Stock de los repos vecinos para pruebas locales.
+# Une Registro-ventas con Identidad, Productos y Stock de los repos vecinos.
 # Los nombres de red corresponden a los proyectos Compose de esos repositorios.
 services:
   frontend:
@@ -21,22 +21,12 @@ services:
       - default
       - productos
       - stock
-    depends_on:
-      mocks:
-        condition: service_started
 
   postgres:
     networks:
       default:
         aliases:
           - registro-ventas-postgres
-
-  mocks:
-    networks:
-      default: {}
-      stock:
-        aliases:
-          - registro-ventas-mocks
 
 networks:
   productos:

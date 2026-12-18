@@ -250,10 +250,11 @@ En ambos modos de desarrollo, abre [Iniciar sesión](http://localhost:5140/sesio
 El navegador pasa por el servicio local del puerto 5142 y vuelve a la aplicación.
 El selector incluye el cuaderno y el lápiz de prueba al registrar o editar ventas.
 
-### Integración local con Productos y Stock reales
+### Arranque local con Identidad, Productos y Stock
 
-Para automatizar el arranque completo, crear un producto de prueba y cargarle
-10 unidades en Stock, desde la carpeta `Pingeso` ejecuta uno de estos scripts:
+Desde la carpeta `PINGESO 2`, ejecuta uno de estos scripts para crear o reutilizar
+la red Docker `pingeso-integracion` y levantar Identidad (Grupo 6), Productos,
+Registro-ventas y Stock:
 
 ```sh
 bash ejecu-registro-ventas/scripts/levantar-integracion-local.sh
@@ -263,18 +264,24 @@ bash ejecu-registro-ventas/scripts/levantar-integracion-local.sh
 powershell -ExecutionPolicy Bypass -File .\ejecu-registro-ventas\scripts\levantar-integracion-local.ps1
 ```
 
-El script espera hasta que las APIs estén listas, crea un producto vendible con
-precio de $3.500 y verifica que aparezca en el catálogo de Registro-ventas. Al
-terminar, abre `http://localhost:5140/sesion-dev` para registrar la venta. Bash
-requiere Docker Compose, `curl` y `jq`; PowerShell requiere Docker Compose.
+El script espera hasta que las APIs y el JWKS estén listos. Configura el emisor,
+las audiencias y las redes para que Ventas y Stock validen JWT de Grupo 6. No
+inicia Mailpit, así que puede ejecutarse cuando el puerto `8025` está ocupado.
+Bash requiere Docker Compose y `curl`; PowerShell requiere Docker Compose.
+
+Inicia sesión primero en Identidad en `http://localhost:5160` y luego abre
+Registro-ventas en `http://localhost:5140`, usando `localhost` en ambas
+direcciones para que el navegador envíe la cookie de sesión a los dos servicios.
+El token debe provenir de una sesión de Grupo 6; el JWT del mock no sirve en esta
+integración.
 
 El overlay [`docker-compose.integracion-local.yaml`](docker-compose.integracion-local.yaml)
-conecta Registro-ventas a las redes Compose de Productos y Stock. La prueba local
-usa la llave JWKS del mock de Registro-ventas para que Stock valide el mismo token;
-el mock emite `ventas:*` y `stock:*` sólo en este entorno. Stock apunta al catálogo
-real de Productos. Esto no cambia archivos de los otros repositorios, pero requiere
-que estén levantados con los nombres de proyecto Compose `ejecu-productos` y
-`stock-grupo-8`.
+conecta Registro-ventas con Productos y Stock. El overlay
+[`docker-compose.identidad-grupo6.yaml`](docker-compose.identidad-grupo6.yaml)
+configura el JWKS de Grupo 6 para Ventas; `docker-compose.stock-auth-local.yaml`
+configura el mismo proveedor para Stock. Los scripts esperan que los repos estén
+en la misma carpeta con los nombres `ejecu-microservicio-BT-grupo6-main`,
+`ejecu-productos` y `stock_pingeso`.
 
 Desde la carpeta que contiene los tres repositorios, en una terminal POSIX:
 

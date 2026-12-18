@@ -1,0 +1,19 @@
+# Conecta Registro-ventas al proveedor JWT de Grupo 6 por la red compartida.
+services:
+  backend:
+    environment:
+      AUTH_JWKS_URL: http://identidad:8080/.well-known/jwks.json
+      AUTH_ISSUER: base-tecnica-grupo6
+      AUTH_AUDIENCE: registro-ventas
+    networks:
+      - default
+      - identidad
+
+  frontend:
+    environment:
+      SESION_DEV: "false"
+
+networks:
+  identidad:
+    name: pingeso-integracion
+    external: true
