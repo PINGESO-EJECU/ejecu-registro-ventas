@@ -35,7 +35,11 @@ export function RegistroVenta({
   function accionRegistro() {
     if (pendiente)
       return (
-        <Button type="button" disabled={!puedeOperar || mutacion.isPending} onClick={reintentar}>
+        <Button
+          type="button"
+          disabled={!puedeOperar || mutacion.isPending}
+          onClick={reintentar}
+        >
           {mutacion.isPending ? "Procesando venta…" : "Reintentar misma venta"}
         </Button>
       )
@@ -61,7 +65,9 @@ export function RegistroVenta({
   return (
     <main className="mx-auto max-w-3xl p-6">
       <h1 className="text-2xl font-bold">Registrar venta</h1>
-      <p className="mt-2 text-sm">Selecciona los productos, cantidades y medio de pago.</p>
+      <p className="mt-2 text-sm">
+        Selecciona los productos, cantidades y medio de pago.
+      </p>
       <form
         className="mt-4 grid gap-4 rounded-lg border border-slate-200 bg-white p-4"
         onSubmit={handleSubmit((entrada) => {
@@ -75,7 +81,9 @@ export function RegistroVenta({
         })}
       >
         <fieldset
-          disabled={!puedeOperar || !!pendiente || mutacion.isPending || mutacion.isSuccess}
+          disabled={
+            !puedeOperar || !!pendiente || mutacion.isPending || mutacion.isSuccess
+          }
           className="grid gap-3"
         >
           <legend className="font-semibold">Detalle de productos</legend>
@@ -96,7 +104,9 @@ export function RegistroVenta({
               Total estimado: {resumen ? formatoPesos.format(resumen.total) : "—"}
             </p>
             <p className="text-sm">
-              {resumen ? `${resumen.unidades} unidades. ` : "Completa los productos y cantidades. "}
+              {resumen
+                ? `${resumen.unidades} unidades. `
+                : "Completa los productos y cantidades. "}
               El servidor confirma el precio final y la disponibilidad.
             </p>
           </div>

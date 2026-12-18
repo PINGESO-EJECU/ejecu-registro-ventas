@@ -38,7 +38,9 @@ it("ignora el doble envío, copia las cantidades e invalida ventas e inventario 
   registro.enviar(entrada)
   linea.cantidad = 5
   registro.enviar(entrada)
-  await vi.waitFor(() => expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("success"))
+  await vi.waitFor(() =>
+    expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("success"),
+  )
   expect(cache.getMutationCache().getAll()).toHaveLength(1)
   const { data } = await clienteVentas(base).GET("/api/ventas")
   expect(data).toHaveLength(1)
@@ -53,7 +55,9 @@ it("un rechazo actualiza inventario sin anunciar una venta confirmada", async ()
     medio_pago: "debito",
     productos: [{ producto_id: productoDemo, cantidad: 11 }],
   })
-  await vi.waitFor(() => expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("error"))
+  await vi.waitFor(() =>
+    expect(cache.getMutationCache().getAll()[0]?.state.status).toBe("error"),
+  )
   expect(cache.getQueryState(["inventario-dev"])?.isInvalidated).toBe(true)
   expect(cache.getQueryState(["ventas", base, 0])?.isInvalidated).toBe(false)
 })

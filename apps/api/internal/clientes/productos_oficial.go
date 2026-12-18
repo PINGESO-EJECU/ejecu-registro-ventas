@@ -13,7 +13,7 @@ import (
 	"registro-ventas/internal/service"
 )
 
-// ProductosOficial consulta el contrato del Grupo 3 sin asumir un precio comercial.
+// ProductosOficial consulta la ficha y el precio base definidos por el contrato del Grupo 3.
 type ProductosOficial struct {
 	cliente productosoficial.Client
 }
@@ -48,21 +48,29 @@ func (c ProductosOficial) ObtenerFicha(ctx context.Context, id string) (service.
 
 func validarFichaProducto(body io.Reader, id string) (service.FichaProducto, error) {
 	var f struct {
-		ID           string `json:"id"`
-		Nombre       string `json:"nombre"`
-		SKU          string `json:"sku"`
-		Costo        *int64 `json:"costo_unitario"`
-		Activo       *bool  `json:"activo"`
-		PermiteVenta *bool  `json:"permite_venta"`
+		ID           string          `json:"id"`
+		Nombre       string          `json:"nombre"`
+		SKU          string          `json:"sku"`
+		Costo        *int64          `json:"costo_unitario"`
+		PrecioVenta  json.RawMessage `json:"precio_venta"`
+		Activo       *bool           `json:"activo"`
+		PermiteVenta *bool           `json:"permite_venta"`
 	}
 	const max = 1 << 20
 	b, err := io.ReadAll(io.LimitReader(body, max+1))
 	if err != nil || len(b) > max || json.Unmarshal(b, &f) != nil ||
 		!strings.EqualFold(id, f.ID) || strings.TrimSpace(f.Nombre) == "" || !formatoSKU.MatchString(f.SKU) ||
-		f.Costo == nil || *f.Costo < 0 || f.Activo == nil || f.PermiteVenta == nil {
+		f.Costo == nil || *f.Costo < 0 || len(f.PrecioVenta) == 0 || f.Activo == nil || f.PermiteVenta == nil {
 		return service.FichaProducto{}, service.ErrExterno
 	}
-	return service.FichaProducto{Nombre: f.Nombre, SKU: f.SKU, Costo: *f.Costo, Activo: *f.Activo, PermiteVenta: *f.PermiteVenta}, nil
+	var precio *int64
+	if string(f.PrecioVenta) != "null" {
+		precio = new(int64)
+		if err := json.Unmarshal(f.PrecioVenta, precio); err != nil || *precio < 0 {
+			return service.FichaProducto{}, service.ErrExterno
+		}
+	}
+	return service.FichaProducto{Nombre: f.Nombre, SKU: f.SKU, Costo: *f.Costo, PrecioVenta: precio, Activo: *f.Activo, PermiteVenta: *f.PermiteVenta}, nil
 }
 
 var _ service.FichasProductos = ProductosOficial{}

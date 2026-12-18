@@ -25,7 +25,8 @@ function agrupar(body: Solicitud | null, clave: string | null, actual?: Venta) {
     !body.productos.length ||
     body.productos.length > 100 ||
     body.productos.some(
-      (p) => !p || !Number.isInteger(p.cantidad) || p.cantidad < 1 || p.cantidad > 1000000,
+      (p) =>
+        !p || !Number.isInteger(p.cantidad) || p.cantidad < 1 || p.cantidad > 1000000,
     )
   ) {
     return null
@@ -84,7 +85,8 @@ export function handlers() {
     const detalles = calcularDetalles(items, actual)
     if (!Array.isArray(detalles)) return detalles
     const total = detalles.reduce((suma, detalle) => suma + detalle.subtotal, 0)
-    for (const d of actual?.detalles ?? []) inventario.get(d.producto_id)!.stock += d.cantidad
+    for (const d of actual?.detalles ?? [])
+      inventario.get(d.producto_id)!.stock += d.cantidad
     for (const [id, cantidad] of items) inventario.get(id)!.stock -= cantidad
     if (actual) {
       Object.assign(actual, { detalles, total, version: crypto.randomUUID() })
@@ -106,13 +108,16 @@ export function handlers() {
   }
   return [
     http.post("*/api/ventas", ({ request }) => guardar(request)),
-    http.put("*/api/ventas/:id", ({ request, params }) => guardar(request, String(params.id))),
+    http.put("*/api/ventas/:id", ({ request, params }) =>
+      guardar(request, String(params.id)),
+    ),
     http.delete("*/api/ventas/:id", ({ request, params }) => {
       const venta = ventas.get(String(params.id))
       if (!venta) return problema(404, "Venta desconocida")
       if (venta.version !== request.headers.get("X-Venta-Version"))
         return problema(409, "Actualiza el listado")
-      for (const d of venta.detalles ?? []) inventario.get(d.producto_id)!.stock += d.cantidad
+      for (const d of venta.detalles ?? [])
+        inventario.get(d.producto_id)!.stock += d.cantidad
       ventas.delete(venta.id)
       return new HttpResponse(null, { status: 204 })
     }),
@@ -135,7 +140,9 @@ export function handlers() {
       ) {
         return problema(422, "Paginación inválida")
       }
-      return HttpResponse.json([...ventas.values()].reverse().slice(desde, desde + limite))
+      return HttpResponse.json(
+        [...ventas.values()].reverse().slice(desde, desde + limite),
+      )
     }),
     http.get("*/api/ventas/:id", ({ params }) => {
       const venta = ventas.get(String(params.id))
