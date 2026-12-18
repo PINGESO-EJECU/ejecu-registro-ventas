@@ -74,6 +74,8 @@ jobs:
   imagen:
     needs: [calidad, seguridad]
     runs-on: [ubuntu-24.04]
+    outputs:
+      output1: ${{ steps.step1.outputs.test }}
     steps:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -106,18 +108,22 @@ jobs:
             exit-code: "1",
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
+      - id: meta
+        run: |
+          echo "sha=${github.sha::7}" >> "$GITHUB_OUTPUT"
+          echo "owner=${github.repository_owner,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
-          username: ${{ github.repository_owner }}
+          username: ${{ steps.meta.outputs.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: true
           file: apps/api/Dockerfile
-          tags: ghcr.io/${{ github.repository_owner }}/registro-ventas-api:${{ github.sha }}
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-api:${{ steps.meta.outputs.sha }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: true
           file: apps/web/Dockerfile
-          tags: ghcr.io/${{ github.repository_owner }}/registro-ventas-web:${{ github.sha }}
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-web:${{ steps.meta.outputs.sha }}
