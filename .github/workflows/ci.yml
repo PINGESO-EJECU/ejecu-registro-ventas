@@ -76,6 +76,10 @@ jobs:
     runs-on: [ubuntu-24.04]
     outputs:
       output1: ${{ steps.step1.outputs.test }}
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     steps:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -108,9 +112,6 @@ jobs:
             exit-code: "1",
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
-      - env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "${GHCR_TOKEN}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - id: meta
         run: |
           echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
