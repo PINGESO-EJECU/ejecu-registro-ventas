@@ -89,7 +89,7 @@ func proveedoresVentas(descuentos, saldo *atomic.Int32) *http.ServeMux {
 	proveedores := http.NewServeMux()
 	proveedores.HandleFunc("GET /api/productos/33333333-3333-4333-8333-333333333333", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"id":"33333333-3333-4333-8333-333333333333","nombre":"Cuaderno","sku":"LIB-000001","costo_unitario":900,"precio_venta":1500,"activo":true,"permite_venta":true}`)
+		fmt.Fprint(w, `{"id":"33333333-3333-4333-8333-333333333333","nombre":"Cuaderno","sku":"LIB-000001","costo_unitario":900,"precio_venta":1500,"activo":true,"permite_venta":true,"costo":900,"vendible":true}`)
 	})
 	proveedores.HandleFunc("POST /api/stock/salidas", func(w http.ResponseWriter, r *http.Request) {
 		var salida struct{ Productos []service.Item }
