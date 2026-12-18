@@ -2,7 +2,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, ci/publicar-imagen]
+    branches: [main]
 
 permissions:
   contents: read
@@ -113,20 +113,24 @@ jobs:
           }
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock goodwithtech/dockle:${DOCKLE_VERSION} --exit-code 1 --exit-level warn api:ci
       - id: meta
+        if: github.ref_name == 'main'
         run: |
           echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        if: github.ref_name == 'main'
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ steps.meta.outputs.owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
         with:
           push: true
           file: apps/api/Dockerfile
           tags: ghcr.io/${{ steps.meta.outputs.owner }}/registro-ventas-api:${{ steps.meta.outputs.sha }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref_name == 'main'
         with:
           push: true
           file: apps/web/Dockerfile
