@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/catalogo/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista productos vendibles del catálogo de Productos */
+        get: operations["listar-productos-venta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ventas": {
         parameters: {
             query?: never;
@@ -147,6 +164,13 @@ export interface components {
             /** Format: int64 */
             precio_venta: number;
         };
+        ProductoCatalogo: {
+            id: string;
+            nombre: string;
+            /** Format: int64 */
+            precio_venta: number;
+            sku: string;
+        };
         Solicitud: {
             /**
              * Format: uri
@@ -188,6 +212,62 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "listar-productos-venta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoCatalogo"][] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "listar-ventas": {
         parameters: {
             query?: {

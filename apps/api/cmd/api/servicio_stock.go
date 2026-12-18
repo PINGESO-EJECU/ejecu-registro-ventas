@@ -35,5 +35,5 @@ func nuevoServicio(db *pgxpool.Pool, productosURL, stockURL, env, protocolo stri
 	if individual {
 		stock = service.CoordinadorStock{Diario: datos, Proveedor: movimientos}
 	}
-	return service.Servicio{Datos: datos, Productos: productos, Stock: stock}, nil
+	return service.Servicio{Datos: datos, Productos: productos, Catalogo: productosOficiales, Stock: stock}, nil
 }

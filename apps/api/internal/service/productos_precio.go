@@ -16,6 +16,17 @@ type FichasProductos interface {
 	ObtenerFicha(context.Context, string) (FichaProducto, error)
 }
 
+type OpcionProducto struct {
+	ID          string
+	Nombre      string
+	SKU         string
+	PrecioVenta int64
+}
+
+type CatalogoProductos interface {
+	ListarVendibles(context.Context) ([]OpcionProducto, error)
+}
+
 // ProductosConPrecio adapta la ficha oficial al modelo usado por ventas.
 type ProductosConPrecio struct {
 	Fichas FichasProductos

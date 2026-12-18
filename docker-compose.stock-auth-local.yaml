@@ -1,0 +1,19 @@
+# Override del servicio Stock para la integración local. Se pasa como último
+# archivo -f al Compose de stock_pingeso; no modifica ese repositorio.
+services:
+  frontend:
+    environment:
+      # La red de integración comparte nombres de servicio genéricos como
+      # "backend"; usar el alias explícito evita que Stock alcance Ventas.
+      BACKEND_URL: http://stock-api:8080
+
+  backend:
+    environment:
+      AUTH_JWKS_URL: http://registro-ventas-mocks:8080/jwks
+      AUTH_ISSUER: registro-ventas-dev
+      AUTH_AUDIENCE: registro-ventas
+      PRODUCTOS_URL: http://ejecu-productos-backend-1:8080
+    networks:
+      default:
+        aliases:
+          - stock-api

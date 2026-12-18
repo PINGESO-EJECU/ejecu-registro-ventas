@@ -250,6 +250,77 @@ En ambos modos de desarrollo, abre [Iniciar sesión](http://localhost:5140/sesio
 El navegador pasa por el servicio local del puerto 5142 y vuelve a la aplicación.
 El selector incluye el cuaderno y el lápiz de prueba al registrar o editar ventas.
 
+### Integración local con Productos y Stock reales
+
+Para automatizar el arranque completo, crear un producto de prueba y cargarle
+10 unidades en Stock, desde la carpeta `Pingeso` ejecuta uno de estos scripts:
+
+```sh
+bash ejecu-registro-ventas/scripts/levantar-integracion-local.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\ejecu-registro-ventas\scripts\levantar-integracion-local.ps1
+```
+
+El script espera hasta que las APIs estén listas, crea un producto vendible con
+precio de $3.500 y verifica que aparezca en el catálogo de Registro-ventas. Al
+terminar, abre `http://localhost:5140/sesion-dev` para registrar la venta. Bash
+requiere Docker Compose, `curl` y `jq`; PowerShell requiere Docker Compose.
+
+El overlay [`docker-compose.integracion-local.yaml`](docker-compose.integracion-local.yaml)
+conecta Registro-ventas a las redes Compose de Productos y Stock. La prueba local
+usa la llave JWKS del mock de Registro-ventas para que Stock valide el mismo token;
+el mock emite `ventas:*` y `stock:*` sólo en este entorno. Stock apunta al catálogo
+real de Productos. Esto no cambia archivos de los otros repositorios, pero requiere
+que estén levantados con los nombres de proyecto Compose `ejecu-productos` y
+`stock-grupo-8`.
+
+Desde la carpeta que contiene los tres repositorios, en una terminal POSIX:
+
+```sh
+# 1. Crear la red y levantar el catálogo de Productos.
+docker compose --project-directory ejecu-productos -f ejecu-productos/docker-compose.yaml up -d --build
+
+# 2. Preparar PostgreSQL, migraciones y mocks de Stock. El overlay conecta Stock
+#    con la red de Productos; se inicia antes que Registro para crear su red.
+docker compose --project-directory stock_pingeso \
+  -f stock_pingeso/docker-compose.yaml \
+  -f stock_pingeso/docker-compose.mocks.yaml \
+  -f stock_pingeso/docker-compose.productos-real.yaml \
+  --profile dev up -d --build postgres migrate seed mocks mailpit
+
+# 3. Levantar Registro-ventas unido a las redes de ambos servicios.
+docker compose --project-directory ejecu-registro-ventas \
+  -f ejecu-registro-ventas/docker-compose.yaml \
+  -f ejecu-registro-ventas/docker-compose.dev.yaml \
+  -f ejecu-registro-ventas/docker-compose.integracion-local.yaml \
+  up -d --build
+
+# 4. Arrancar la API y web de Stock con el JWKS del mock compartido.
+docker compose --project-directory stock_pingeso \
+  -f stock_pingeso/docker-compose.yaml \
+  -f stock_pingeso/docker-compose.mocks.yaml \
+  -f stock_pingeso/docker-compose.productos-real.yaml \
+  -f ejecu-registro-ventas/docker-compose.stock-auth-local.yaml \
+  --profile dev up -d --build backend frontend
+```
+
+Productos incluye un producto vendible de demostración con UUID
+`3fa85f64-5717-4562-b3fc-2c963f66afa6`. Para cargar saldo y comprobar una venta,
+ejecuta desde PowerShell:
+
+```powershell
+cd ejecu-registro-ventas
+powershell -ExecutionPolicy Bypass -File .\scripts\probar-integracion-local.ps1
+```
+
+El script carga 10 unidades en Stock, registra una venta mediante Registro-ventas,
+reintenta la misma clave idempotente y consulta el saldo en Stock. La sesión de
+prueba está en `http://localhost:5140/sesion-dev`. En este modo, el selector consulta
+los productos vendibles de Productos y actualiza el catálogo cada 10 segundos; los
+productos nuevos aparecen sin reconstruir Registro-ventas ni recargar la página.
+
 ### Editar y borrar ventas
 
 Aplica las migraciones de Goose hasta `00004_cambios_stock.sql` antes de iniciar la API.

@@ -45,7 +45,9 @@ func rutas(abrir func(any, map[string]int64) func()) *http.ServeMux {
 	token := func() string {
 		cabecera, _ := json.Marshal(map[string]string{"alg": "EdDSA", "kid": "dev", "typ": "JWT"})
 		ahora := time.Now()
-		datos, _ := json.Marshal(map[string]any{"iss": emisor, "aud": audiencia, "sub": usuario, "iat": ahora.Unix(), "exp": ahora.Add(time.Hour).Unix(), "permisos": []string{"ventas:operar", "ventas:consultar"}})
+		// En la integración local el mismo usuario de prueba opera Registro-ventas
+		// y Stock. Este mock y sus permisos son exclusivos de desarrollo.
+		datos, _ := json.Marshal(map[string]any{"iss": emisor, "aud": audiencia, "sub": usuario, "iat": ahora.Unix(), "exp": ahora.Add(time.Hour).Unix(), "permisos": []string{"ventas:operar", "ventas:consultar", "stock:operar", "stock:consultar"}})
 		mensaje := codificar(cabecera) + "." + codificar(datos)
 		return mensaje + "." + codificar(ed25519.Sign(privada, []byte(mensaje)))
 	}

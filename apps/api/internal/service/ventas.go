@@ -81,6 +81,7 @@ type Stock interface {
 type Servicio struct {
 	Datos     Datos
 	Productos Productos
+	Catalogo  CatalogoProductos
 	Stock     Stock
 }
 
