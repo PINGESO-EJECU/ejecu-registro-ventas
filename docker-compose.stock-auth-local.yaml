@@ -1,0 +1,9 @@
+# Override del servicio Stock para la integración local. Se pasa como último
+# archivo -f al Compose de stock_pingeso; no modifica ese repositorio.
+services:
+  backend:
+    environment:
+      AUTH_JWKS_URL: http://registro-ventas-mocks:8080/jwks
+      AUTH_ISSUER: registro-ventas-dev
+      AUTH_AUDIENCE: registro-ventas
+      PRODUCTOS_URL: http://ejecu-productos-backend-1:8080

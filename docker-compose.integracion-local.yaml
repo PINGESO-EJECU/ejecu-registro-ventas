@@ -1,0 +1,47 @@
+# Une Registro-ventas con Productos y Stock de los repos vecinos para pruebas locales.
+# Los nombres de red corresponden a los proyectos Compose de esos repositorios.
+services:
+  frontend:
+    build:
+      args:
+        VITE_PRODUCTOS_DEMO: "false"
+
+  backend:
+    environment:
+      API_ENV: dev
+      DATABASE_URL: postgres://ventas:${POSTGRES_PASSWORD:?configurar POSTGRES_PASSWORD}@registro-ventas-postgres:5432/ventas?sslmode=disable
+      AUTH_JWKS_URL: http://registro-ventas-mocks:8080/jwks
+      AUTH_ISSUER: registro-ventas-dev
+      AUTH_AUDIENCE: registro-ventas
+      PRODUCTOS_URL: http://ejecu-productos-backend-1:8080
+      STOCK_URL: http://stock-grupo-8-backend-1:8080
+      STOCK_PROTOCOLO: individual
+      FRONTEND_URL: http://localhost:5140
+    networks:
+      - default
+      - productos
+      - stock
+    depends_on:
+      mocks:
+        condition: service_started
+
+  postgres:
+    networks:
+      default:
+        aliases:
+          - registro-ventas-postgres
+
+  mocks:
+    networks:
+      default: {}
+      stock:
+        aliases:
+          - registro-ventas-mocks
+
+networks:
+  productos:
+    name: ejecu-productos_default
+    external: true
+  stock:
+    name: stock-grupo-8_default
+    external: true

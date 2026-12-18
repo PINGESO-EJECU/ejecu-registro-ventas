@@ -99,7 +99,37 @@ type Precio struct {
 }
 type PrecioSalida struct{ Body Precio }
 
+type ProductoCatalogo struct {
+	ID          string `json:"id"`
+	Nombre      string `json:"nombre"`
+	SKU         string `json:"sku"`
+	PrecioVenta int64  `json:"precio_venta"`
+}
+type CatalogoSalida struct{ Body []ProductoCatalogo }
+
 func registrarCambios(a huma.API, s service.Servicio, auth Autenticacion) {
+	catalogo := auth.proteger(a, "ventas:operar", huma.Operation{
+		OperationID: "listar-productos-venta", Method: http.MethodGet, Path: "/api/catalogo/productos",
+		Summary: "Lista productos vendibles del catálogo de Productos",
+		Errors:  []int{401, 403, 503},
+	})
+	huma.Register(a, catalogo, func(ctx context.Context, _ *struct{}) (*CatalogoSalida, error) {
+		if s.Catalogo == nil {
+			return nil, huma.Error503ServiceUnavailable("Catálogo de productos no disponible")
+		}
+		opciones, err := s.Catalogo.ListarVendibles(ctx)
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("No se pudo consultar Productos")
+		}
+		productos := make([]ProductoCatalogo, 0, len(opciones))
+		for _, producto := range opciones {
+			productos = append(productos, ProductoCatalogo{
+				ID: producto.ID, Nombre: producto.Nombre, SKU: producto.SKU, PrecioVenta: producto.PrecioVenta,
+			})
+		}
+		return &CatalogoSalida{Body: productos}, nil
+	})
+
 	op := func(id, method, path string) huma.Operation {
 		return auth.proteger(a, "ventas:operar", huma.Operation{OperationID: id, Method: method, Path: path, Errors: []int{401, 403, 404, 409, 422, 503}})
 	}
