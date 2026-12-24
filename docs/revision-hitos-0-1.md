@@ -72,7 +72,7 @@ Las secciones siguientes conservan el diagnóstico anterior a estas correcciones
      - `apps/api/Dockerfile.migrate`: `alpine:3.23.7@sha256:...`
      - `docker-compose.yaml`: `postgres:17.11@sha256:...` y `axllent/mailpit:v1.31.3@sha256:...`
 5. **Falta servicio `seed` en el perfil `dev` de `docker-compose.yaml`:** El DAS (pág. 9) exige en el perfil `dev` los servicios `seed` (datos de demo) y `mailpit` (SMTP falso en `:8025`). Actualmente solo está `mailpit`.
-6. **Confirmar número de servicio `N` (puertos `51N0`/`51N1`):** `docker-compose.yaml` usa `5140` (web) y `5141` (api) (`N=4`). Confirmar que `4` es el número asignado al servicio en el documento de componentes de Ejecución.
+6. **Confirmar número de servicio `N` (puertos `51N0`/`51N1`):** `docker-compose.yaml` usa `5190` (web) y `5191` (api) (`N=9`). Confirmar que `9` es el número asignado al servicio en el documento de componentes de Ejecución.
 7. **Caché de compilación Go en `apps/web/Dockerfile`:** La etapa `servidor` (`spa-server`) no incluye `--mount=type=cache,target=/root/.cache/go-build` (regla de caché de dependencias de la pág. 7).
 
 ### C. Entorno local, hooks y evidencia documental

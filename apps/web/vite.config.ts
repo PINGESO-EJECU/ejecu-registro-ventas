@@ -6,7 +6,7 @@ export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   publicDir: command === "serve" ? "dev" : false,
-  server: { proxy: { "/api": "http://localhost:5141" } },
+  server: { proxy: { "/api": "http://localhost:5191" } },
   test: {
     coverage: {
       provider: "v8",

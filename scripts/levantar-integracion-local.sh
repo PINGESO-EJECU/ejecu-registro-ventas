@@ -112,11 +112,11 @@ compose "$ventas_dir" \
   -f "$ventas_dir/docker-compose.identidad-grupo6.yaml" \
   up -d --build --force-recreate backend
 
-wait_http 'http://localhost:5141/readyz' 'Registro-ventas'
+wait_http 'http://localhost:5191/readyz' 'Registro-ventas'
 
 printf '\nIntegración local levantada.\n'
 printf 'Identidad:       http://localhost:5160\n'
-printf 'Registro-ventas: http://localhost:5140\n'
+printf 'Registro-ventas: http://localhost:5190\n'
 printf 'Productos API:   http://localhost:5131\n'
 printf 'Stock API:       http://localhost:5121\n'
 printf 'Inicia sesión en Identidad y luego abre Registro-ventas con el mismo host (localhost).\n'

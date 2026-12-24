@@ -116,11 +116,11 @@ try {
         '-f', (Join-Path $ventasDir 'docker-compose.identidad-grupo6.yaml'),
         'up', '-d', '--build', '--force-recreate', 'backend'
     )
-    Wait-HttpOk 'http://localhost:5141/readyz' 'Registro-ventas'
+    Wait-HttpOk 'http://localhost:5191/readyz' 'Registro-ventas'
 
     Write-Host "`nIntegración local levantada."
     Write-Host 'Identidad:       http://localhost:5160'
-    Write-Host 'Registro-ventas: http://localhost:5140'
+    Write-Host 'Registro-ventas: http://localhost:5190'
     Write-Host 'Productos API:   http://localhost:5131'
     Write-Host 'Stock API:       http://localhost:5121'
     Write-Host 'Inicia sesión en Identidad y luego abre Registro-ventas con el mismo host (localhost).'

@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 $productoId = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
-$token = (Invoke-RestMethod 'http://localhost:5142/token').token
+$token = (Invoke-RestMethod 'http://localhost:5192/token').token
 $stockHeaders = @{
     Authorization = "Bearer $token"
     'Idempotency-Key' = [guid]::NewGuid().ToString()
@@ -29,11 +29,11 @@ $bodyVenta = @{
     productos = @(@{ producto_id = $productoId; cantidad = 2 })
 } | ConvertTo-Json -Depth 5
 
-$venta = Invoke-RestMethod 'http://localhost:5141/api/ventas' `
+$venta = Invoke-RestMethod 'http://localhost:5191/api/ventas' `
     -Method Post -Headers $headersVenta -ContentType 'application/json' -Body $bodyVenta
-$reintento = Invoke-RestMethod 'http://localhost:5141/api/ventas' `
+$reintento = Invoke-RestMethod 'http://localhost:5191/api/ventas' `
     -Method Post -Headers $headersVenta -ContentType 'application/json' -Body $bodyVenta
-$consulta = Invoke-RestMethod "http://localhost:5141/api/ventas/$($venta.id)" `
+$consulta = Invoke-RestMethod "http://localhost:5191/api/ventas/$($venta.id)" `
     -Headers @{ Authorization = "Bearer $token" }
 $existencia = Invoke-RestMethod "http://localhost:5121/api/v1/existencias/$productoId" `
     -Headers @{ Authorization = "Bearer $token" }

@@ -16,7 +16,7 @@ services:
       PRODUCTOS_URL: http://ejecu-productos-backend-1:8080
       STOCK_URL: http://stock-grupo-8-backend-1:8080
       STOCK_PROTOCOLO: individual
-      FRONTEND_URL: http://localhost:5140
+      FRONTEND_URL: http://localhost:5190
     networks:
       - default
       - productos
