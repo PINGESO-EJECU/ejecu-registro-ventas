@@ -17,7 +17,7 @@ services:
       context: .
       dockerfile: dev/mocks/Dockerfile
     ports:
-      - "127.0.0.1:5142:8080"
+      - "127.0.0.1:5192:8080"
 
   backend:
     environment:
@@ -28,7 +28,7 @@ services:
       PRODUCTOS_URL: http://mocks:8080
       STOCK_URL: http://mocks:8080
       STOCK_PROTOCOLO: lote-simulado
-      FRONTEND_URL: http://localhost:5140
+      FRONTEND_URL: http://localhost:5190
     depends_on:
       mocks:
         condition: service_started

@@ -4,8 +4,8 @@ FROM --platform=$BUILDPLATFORM golang@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
-# alpine:3.23.7
-FROM alpine@sha256:00bf191114badd78fb4f7e6bf660e95a73979d7c7dffe2a36b4a089ccbc017c8
+# alpine:3.25.1
+FROM alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 WORKDIR /app
 COPY --from=build --chown=65532:65532 /out/goose /usr/local/bin/goose
 COPY --chown=65532:65532 apps/api/db/migrations /app/db/migrations

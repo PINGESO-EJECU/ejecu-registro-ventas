@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$api = 'http://localhost:5141'
-$mock = 'http://localhost:5142'
+$api = 'http://localhost:5191'
+$mock = 'http://localhost:5192'
 $token = (Invoke-RestMethod "$mock/token").token
 $antes = (Invoke-RestMethod "$mock/inventario-dev").cantidad
 if ($antes -lt 2) { throw 'El inventario de prueba tiene menos de dos unidades.' }
