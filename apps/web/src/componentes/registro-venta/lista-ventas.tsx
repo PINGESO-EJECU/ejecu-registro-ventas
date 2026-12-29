@@ -13,7 +13,7 @@ import { formatoPesos, resumirVenta, type ProductoSeleccionable } from "./resume
 type Opciones = { urlBase: string; productos?: readonly ProductoSeleccionable[] }
 type Cambio = { venta: Venta; borrar: boolean }
 const pesos = formatoPesos.format
-const pagina = 10
+const tamanoPagina = 10
 const pagos: Record<string, string> = {
   debito: "Débito",
   credito: "Crédito",
@@ -28,52 +28,87 @@ export function ListaVentas({
   alCambiar,
 }: Opciones & { puedeOperar: boolean; alCambiar: (id: string) => void }) {
   const cache = useQueryClient()
-  const [desde, setDesde] = useState(0)
+  const [paginaActual, setPaginaActual] = useState(1)
   const [cambio, setCambio] = useState<Cambio>()
   const [aviso, setAviso] = useState("")
+  const [cargandoCambio, setCargandoCambio] = useState(false)
   const lista = useQuery({
-    queryKey: ["ventas", urlBase, desde],
+    queryKey: ["ventas", urlBase, paginaActual],
     enabled: !cambio,
     queryFn: async ({ signal }) => {
       const { data, response } = await clienteVentas(urlBase).GET("/api/ventas", {
         signal,
-        params: { query: { limite: pagina + 1, desplazamiento: desde } },
+        params: { query: { pagina: paginaActual, tamano: tamanoPagina } },
       })
-      if (!response.ok)
+      if (!response.ok || !data)
         throw new Error("No se pudieron consultar las ventas (" + response.status + ").")
-      return data ?? []
+      return {
+        items: data.items ?? [],
+        total: data.total,
+        pagina: data.pagina,
+        tamano: data.tamano,
+      }
     },
     retry: false,
   })
+  const items = lista.data?.items ?? []
+  const total = lista.data?.total ?? 0
+  const totalPaginas = Math.max(1, Math.ceil(total / tamanoPagina))
+
   const guardar = useMutation({
-    mutationFn: ({ venta, items }: { venta: Venta; items?: Entrada["productos"] }) =>
-      cambiarVenta(urlBase, venta, items),
+    mutationFn: ({ venta, items: prods }: { venta: Venta; items?: Entrada["productos"] }) =>
+      cambiarVenta(urlBase, venta, prods),
     onError: async () => {
-      const { data } = await lista.refetch()
-      const actual = data?.find((v) => v.id === cambio?.venta.id)
-      if (actual?.cambio_pendiente)
-        setCambio({ venta: actual, borrar: actual.cambio_pendiente.borrar })
-      if (data && !data.some((v) => v.id === cambio?.venta.id)) {
+      const idActual = cambio?.venta.id
+      if (!idActual) return
+      const { data, response } = await clienteVentas(urlBase).GET("/api/ventas/{id}", {
+        params: { path: { id: idActual } },
+      })
+      if (response.status === 404) {
         setCambio(undefined)
-        setAviso("La venta ya no aparece en esta página. Revisa el listado actualizado.")
+        setAviso("La venta ya no existe. Revisa el listado actualizado.")
+        void lista.refetch()
+        return
+      }
+      if (data?.cambio_pendiente) {
+        setCambio({ venta: data, borrar: data.cambio_pendiente.borrar })
       }
     },
     onSettled: () => {
       void cache.invalidateQueries({ queryKey: ["inventario-dev"] })
     },
-    onSuccess: (_, { venta, items }) => {
+    onSuccess: (_, { venta, items: prods }) => {
       setCambio(undefined)
-      setAviso(items ? "Venta actualizada." : "Venta eliminada.")
+      setAviso(prods ? "Venta actualizada." : "Venta eliminada.")
       alCambiar(venta.id)
-      if (!items && lista.data?.length === 1 && desde > 0) setDesde(desde - pagina)
+      if (!prods && items.length === 1 && paginaActual > 1) {
+        setPaginaActual(paginaActual - 1)
+      }
       void cache.invalidateQueries({ queryKey: ["ventas", urlBase] })
     },
   })
-  function abrir(venta: Venta, borrar: boolean) {
+
+  async function abrir(id: string, borrar: boolean) {
     guardar.reset()
     setAviso("")
-    setCambio({ venta, borrar })
+    setCargandoCambio(true)
+    try {
+      const { data, response } = await clienteVentas(urlBase).GET("/api/ventas/{id}", {
+        params: { path: { id } },
+      })
+      if (!response.ok || !data) {
+        setAviso("No se pudo cargar el detalle de la venta (" + response.status + ").")
+        return
+      }
+      setCambio({
+        venta: data,
+        borrar: data.cambio_pendiente ? data.cambio_pendiente.borrar : borrar,
+      })
+    } finally {
+      setCargandoCambio(false)
+    }
   }
+
   return (
     <section aria-labelledby="titulo-ventas" className="mt-10 grid gap-3">
       <header className="flex items-center justify-between gap-3">
@@ -82,17 +117,19 @@ export function ListaVentas({
         </h2>
         <button
           type="button"
-          disabled={!!cambio || lista.isFetching}
+          disabled={!!cambio || lista.isFetching || cargandoCambio}
           onClick={() => void lista.refetch()}
         >
           Actualizar
         </button>
       </header>
       {aviso && <output className="text-green-800">{aviso}</output>}
-      {lista.isFetching && <output>Cargando ventas…</output>}
+      {(lista.isFetching || cargandoCambio) && <output>Cargando ventas…</output>}
       {lista.error && <p role="alert">{lista.error.message}</p>}
-      {lista.data?.length === 0 && <p>No hay ventas en esta página.</p>}
-      {lista.data?.slice(0, pagina).map((v) => (
+      {!lista.isFetching && lista.data && items.length === 0 && (
+        <p>No hay ventas en esta página.</p>
+      )}
+      {items.map((v) => (
         <article key={v.id} className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto">
@@ -101,53 +138,53 @@ export function ListaVentas({
               </h3>
               <p className="text-sm text-slate-600">
                 {new Date(v.fecha).toLocaleString("es-CL")} · {pagos[v.medio_pago]}
+                {v.estado === "anulada" ? " · Anulada" : ""}
               </p>
             </div>
             <strong className="mr-2">{pesos(v.total)}</strong>
             {puedeOperar &&
-              (v.cambio_pendiente ? [v.cambio_pendiente.borrar] : [false, true]).map(
-                (borrar) => {
-                  const accion = borrar ? "Eliminar" : "Editar"
-                  return (
-                    <button
-                      type="button"
-                      key={accion}
-                      title={accion}
-                      aria-label={accion + " venta " + v.id}
-                      disabled={!!cambio || lista.isFetching}
-                      onClick={() => abrir(v, borrar)}
-                      className={
-                        borrar
-                          ? "text-red-700 hover:bg-red-50"
-                          : "text-blue-700 hover:bg-blue-50"
-                      }
+              v.estado !== "anulada" &&
+              [false, true].map((borrar) => {
+                const accion = borrar ? "Eliminar" : "Editar"
+                return (
+                  <button
+                    type="button"
+                    key={accion}
+                    title={accion}
+                    aria-label={accion + " venta " + v.id}
+                    disabled={!!cambio || lista.isFetching || cargandoCambio}
+                    onClick={() => void abrir(v.id, borrar)}
+                    className={
+                      borrar
+                        ? "text-red-700 hover:bg-red-50"
+                        : "text-blue-700 hover:bg-blue-50"
+                    }
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
                     >
-                      <svg
-                        aria-hidden="true"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                      >
-                        <path
-                          d={
-                            borrar
-                              ? "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
-                              : "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"
-                          }
-                        />
-                      </svg>
-                    </button>
-                  )
-                },
-              )}
+                      <path
+                        d={
+                          borrar
+                            ? "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
+                            : "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"
+                        }
+                      />
+                    </svg>
+                  </button>
+                )
+              })}
           </div>
           <ul className="mt-3 border-t border-slate-100 pt-2 text-sm">
-            {v.detalles?.map((d) => (
+            {v.detalle?.map((d) => (
               <li key={d.producto_id} className="flex justify-between gap-3">
                 <span>
                   {d.nombre} · {d.cantidad} × {pesos(d.precio_unitario)}
@@ -156,34 +193,33 @@ export function ListaVentas({
               </li>
             ))}
           </ul>
-          {v.cambio_pendiente && (
-            <output className="block mt-2 text-amber-900">
-              Sincronización pendiente. El usuario que inició el cambio debe reintentar{" "}
-              {v.cambio_pendiente.borrar ? "el borrado" : "la edición"}.
-            </output>
-          )}
           {cambio?.venta.id === v.id && (
             <PanelCambio
-              {...{ v, cambio, urlBase, productos, puedeOperar, guardar }}
+              v={cambio.venta}
+              cambio={cambio}
+              urlBase={urlBase}
+              productos={productos}
+              puedeOperar={puedeOperar}
+              guardar={guardar}
               cerrar={() => setCambio(undefined)}
             />
           )}
         </article>
       ))}
-      {(desde > 0 || (lista.data?.length ?? 0) > pagina) && (
+      {totalPaginas > 1 && (
         <nav aria-label="Páginas de ventas" className="flex items-center justify-between">
           <button
             type="button"
-            disabled={!!cambio || !desde}
-            onClick={() => setDesde(desde - pagina)}
+            disabled={!!cambio || paginaActual <= 1}
+            onClick={() => setPaginaActual(paginaActual - 1)}
           >
             Anterior
           </button>
-          Página {desde / pagina + 1}
+          Página {paginaActual} de {totalPaginas}
           <button
             type="button"
-            disabled={!!cambio || (lista.data?.length ?? 0) <= pagina}
-            onClick={() => setDesde(desde + pagina)}
+            disabled={!!cambio || paginaActual >= totalPaginas}
+            onClick={() => setPaginaActual(paginaActual + 1)}
           >
             Siguiente
           </button>

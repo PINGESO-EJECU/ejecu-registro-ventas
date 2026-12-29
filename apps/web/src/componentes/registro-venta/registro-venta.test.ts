@@ -27,7 +27,9 @@ it("registra, reintenta y consulta la misma venta", async () => {
   expect(venta.total).toBe(3000)
   expect((await registrar(base, entrada, "compra")).id).toBe(venta.id)
   const cliente = clienteVentas(base)
-  expect((await cliente.GET("/api/ventas")).data).toEqual([venta])
+  const listado = (await cliente.GET("/api/ventas")).data
+  expect(listado?.total).toBe(1)
+  expect(listado?.items?.[0]?.id).toBe(venta.id)
   expect(
     (await cliente.GET("/api/ventas/{id}", { params: { path: { id: venta.id } } })).data,
   ).toEqual(venta)
@@ -150,10 +152,15 @@ it("no consume stock de la primera línea si otra línea se rechaza", async () =
 it("edita cantidades, rechaza cambios obsoletos y elimina la venta", async () => {
   servidor.use(...handlers())
   const venta = await registrar(base, entrada, "original")
-  const listar = async () => (await clienteVentas(base).GET("/api/ventas")).data!
+  const listar = async () => (await clienteVentas(base).GET("/api/ventas")).data?.items ?? []
   await cambiarVenta(base, venta, [{ producto_id: productoDemo, cantidad: 3 }])
-  const [editada] = await listar()
-  expect(editada.total).toBe(4500)
+  const [editadaResumen] = await listar()
+  expect(editadaResumen.total).toBe(4500)
+  const editada = (
+    await clienteVentas(base).GET("/api/ventas/{id}", {
+      params: { path: { id: editadaResumen.id } },
+    })
+  ).data!
   await expect(cambiarVenta(base, venta)).rejects.toThrow()
   await cambiarVenta(base, editada)
   expect(await listar()).toEqual([])
