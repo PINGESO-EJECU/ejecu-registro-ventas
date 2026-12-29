@@ -32,25 +32,84 @@ function Inventario({
   )
 }
 
-let productos: readonly ProductoSeleccionable[] | undefined
-if (import.meta.env.DEV && import.meta.env.VITE_MSW !== "false") {
+const usarProductosMSW = import.meta.env.DEV && import.meta.env.VITE_MSW !== "false"
+const usarProductosDemo = import.meta.env.VITE_PRODUCTOS_DEMO === "true"
+let productosDemo: readonly ProductoSeleccionable[] | undefined
+if (usarProductosMSW) {
   const { worker } = await import("./mocks/browser")
   await worker.start({ onUnhandledRequest: "bypass" })
-  productos = (await import("./mocks/productos-demo")).productosDemo
-} else if (import.meta.env.VITE_PRODUCTOS_DEMO === "true") {
+  productosDemo = (await import("./mocks/productos-demo")).productosDemo
+} else if (usarProductosDemo) {
   // Solo la imagen de desarrollo local habilita estos datos.
   // Las ventas se envian al backend, no a MSW.
-  productos = (await import("./mocks/productos-demo")).productosDemo
+  productosDemo = (await import("./mocks/productos-demo")).productosDemo
 }
+
+function Aplicacion() {
+  const consulta = useQuery({
+    queryKey: ["catalogo-productos"],
+    enabled: !usarProductosMSW && !usarProductosDemo,
+    queryFn: async (): Promise<readonly ProductoSeleccionable[]> => {
+      const respuesta = await fetch("/api/catalogo/productos", {
+        credentials: "include",
+        cache: "no-store",
+      })
+      if (!respuesta.ok) throw new Error("No se pudo cargar el catálogo de Productos")
+      const cuerpo = (await respuesta.json()) as {
+        id: string
+        nombre: string
+        sku: string
+        precio_venta: number
+      }[]
+      if (!Array.isArray(cuerpo)) throw new Error("Respuesta de catálogo inválida")
+      return cuerpo.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        sku: p.sku,
+        precioVenta: p.precio_venta,
+      }))
+    },
+    refetchInterval: 10_000,
+  })
+  const productos = productosDemo ?? consulta.data ?? []
+
+  return (
+    <>
+      {!usarProductosMSW && !usarProductosDemo && consulta.isLoading && (
+        <output className="mx-auto max-w-3xl px-6 pt-4">
+          Cargando productos…
+        </output>
+      )}
+      {!usarProductosMSW && !usarProductosDemo && consulta.isError && (
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-6 pt-4" role="alert">
+          <p>No se pudo cargar el catálogo. Comprueba la conexión con Productos.</p>
+          <button type="button" onClick={() => void consulta.refetch()}>
+            Reintentar
+          </button>
+        </div>
+      )}
+      {!usarProductosMSW &&
+        !usarProductosDemo &&
+        consulta.isSuccess &&
+        productos.length === 0 && (
+          <output className="mx-auto max-w-3xl px-6 pt-4">
+            No hay productos habilitados para la venta en Productos.
+          </output>
+        )}
+      {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
+        <output className="block mx-auto max-w-3xl p-3 text-sm">
+          Entorno de demostración: productos y precios simulados; ventas en el backend
+          local.
+        </output>
+      )}
+      {import.meta.env.PROD && productosDemo && <Inventario productos={productosDemo} />}
+      <RegistroVenta urlBase="" puedeOperar productos={productos} />
+    </>
+  )
+}
+
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={cliente}>
-    {import.meta.env.VITE_PRODUCTOS_DEMO === "true" && (
-      <output className="block mx-auto max-w-3xl p-3 text-sm">
-        Entorno de demostración: productos y precios simulados; ventas en el backend
-        local.
-      </output>
-    )}
-    {import.meta.env.PROD && productos && <Inventario productos={productos} />}
-    <RegistroVenta urlBase="" puedeOperar productos={productos} />
+    <Aplicacion />
   </QueryClientProvider>,
 )

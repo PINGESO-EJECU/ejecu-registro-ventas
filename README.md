@@ -246,9 +246,87 @@ El simulador persiste su inventario y sus claves en PostgreSQL. No usarlo en
 producción. La integración con Productos real y la distinción de conflictos de
 Stock siguen pendientes; esta demostración no certifica la integración real.
 
-En ambos modos de desarrollo, abre [Iniciar sesión](http://localhost:5140/sesion-dev).
-El navegador pasa por el servicio local del puerto 5142 y vuelve a la aplicación.
+En ambos modos de desarrollo, abre [Iniciar sesión](http://localhost:5190/sesion-dev).
+El navegador pasa por el servicio local del puerto 5192 y vuelve a la aplicación.
 El selector incluye el cuaderno y el lápiz de prueba al registrar o editar ventas.
+
+### Arranque local con Identidad, Productos y Stock
+
+Desde la carpeta `PINGESO 2`, ejecuta uno de estos scripts para crear o reutilizar
+la red Docker `pingeso-integracion` y levantar Identidad (Grupo 6), Productos,
+Registro-ventas y Stock:
+
+```sh
+bash ejecu-registro-ventas/scripts/levantar-integracion-local.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\ejecu-registro-ventas\scripts\levantar-integracion-local.ps1
+```
+
+El script espera hasta que las APIs y el JWKS estén listos. Configura el emisor,
+las audiencias y las redes para que Ventas y Stock validen JWT de Grupo 6. No
+inicia Mailpit, así que puede ejecutarse cuando el puerto `8025` está ocupado.
+Bash requiere Docker Compose y `curl`; PowerShell requiere Docker Compose.
+
+Inicia sesión primero en Identidad en `http://localhost:5160` y luego abre
+Registro-ventas en `http://localhost:5190`, usando `localhost` en ambas
+direcciones para que el navegador envíe la cookie de sesión a los dos servicios.
+El token debe provenir de una sesión de Grupo 6; el JWT del mock no sirve en esta
+integración.
+
+El overlay [`docker-compose.integracion-local.yaml`](docker-compose.integracion-local.yaml)
+conecta Registro-ventas con Productos y Stock. El overlay
+[`docker-compose.identidad-grupo6.yaml`](docker-compose.identidad-grupo6.yaml)
+configura el JWKS de Grupo 6 para Ventas; `docker-compose.stock-auth-local.yaml`
+configura el mismo proveedor para Stock. Los scripts esperan que los repos estén
+en la misma carpeta con los nombres `ejecu-microservicio-BT-grupo6-main`,
+`ejecu-productos` y `stock_pingeso`.
+
+Desde la carpeta que contiene los tres repositorios, en una terminal POSIX:
+
+```sh
+# 1. Crear la red y levantar el catálogo de Productos.
+docker compose --project-directory ejecu-productos -f ejecu-productos/docker-compose.yaml up -d --build
+
+# 2. Preparar PostgreSQL, migraciones y mocks de Stock. El overlay conecta Stock
+#    con la red de Productos; se inicia antes que Registro para crear su red.
+docker compose --project-directory stock_pingeso \
+  -f stock_pingeso/docker-compose.yaml \
+  -f stock_pingeso/docker-compose.mocks.yaml \
+  -f stock_pingeso/docker-compose.productos-real.yaml \
+  --profile dev up -d --build postgres migrate seed mocks mailpit
+
+# 3. Levantar Registro-ventas unido a las redes de ambos servicios.
+docker compose --project-directory ejecu-registro-ventas \
+  -f ejecu-registro-ventas/docker-compose.yaml \
+  -f ejecu-registro-ventas/docker-compose.dev.yaml \
+  -f ejecu-registro-ventas/docker-compose.integracion-local.yaml \
+  up -d --build
+
+# 4. Arrancar la API y web de Stock con el JWKS del mock compartido.
+docker compose --project-directory stock_pingeso \
+  -f stock_pingeso/docker-compose.yaml \
+  -f stock_pingeso/docker-compose.mocks.yaml \
+  -f stock_pingeso/docker-compose.productos-real.yaml \
+  -f ejecu-registro-ventas/docker-compose.stock-auth-local.yaml \
+  --profile dev up -d --build backend frontend
+```
+
+Productos incluye un producto vendible de demostración con UUID
+`3fa85f64-5717-4562-b3fc-2c963f66afa6`. Para cargar saldo y comprobar una venta,
+ejecuta desde PowerShell:
+
+```powershell
+cd ejecu-registro-ventas
+powershell -ExecutionPolicy Bypass -File .\scripts\probar-integracion-local.ps1
+```
+
+El script carga 10 unidades en Stock, registra una venta mediante Registro-ventas,
+reintenta la misma clave idempotente y consulta el saldo en Stock. La sesión de
+prueba está en `http://localhost:5190/sesion-dev`. En este modo, el selector consulta
+los productos vendibles de Productos y actualiza el catálogo cada 10 segundos; los
+productos nuevos aparecen sin reconstruir Registro-ventas ni recargar la página.
 
 ### Editar y borrar ventas
 

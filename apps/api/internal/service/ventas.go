@@ -34,6 +34,7 @@ type Solicitud struct {
 
 type Detalle struct {
 	ProductoID     string `json:"producto_id" format:"uuid"`
+	SKU            string `json:"sku,omitempty"`
 	Nombre         string `json:"nombre"`
 	Cantidad       int32  `json:"cantidad"`
 	PrecioUnitario int64  `json:"precio_unitario"`
@@ -51,11 +52,46 @@ type Venta struct {
 	Estado     string           `json:"estado"`
 	Total      int64            `json:"total"`
 	Detalles   []Detalle        `json:"detalles"`
+	Anulada    bool             `json:"-"`
 	Huella     string           `json:"-"`
+}
+
+type FiltroVentas struct {
+	Desde  *time.Time
+	Hasta  *time.Time
+	Pagina int32
+	Tamano int32
+}
+
+type LineaVentaResumen struct {
+	ProductoID     string `json:"producto_id" format:"uuid"`
+	SKU            string `json:"sku"`
+	Nombre         string `json:"nombre"`
+	Cantidad       int64  `json:"cantidad"`
+	PrecioUnitario int64  `json:"precio_unitario"`
+	Subtotal       int64  `json:"subtotal"`
+}
+
+type VentaListado struct {
+	ID         string              `json:"id" format:"uuid"`
+	VendedorID string              `json:"vendedor_id" format:"uuid"`
+	Fecha      time.Time           `json:"fecha"`
+	MedioPago  string              `json:"medio_pago"`
+	Estado     string              `json:"estado"`
+	Total      int64               `json:"total"`
+	Detalle    []LineaVentaResumen `json:"detalle"`
+}
+
+type PaginaVentas struct {
+	Items  []VentaListado `json:"items"`
+	Pagina int32          `json:"pagina"`
+	Tamano int32          `json:"tamano"`
+	Total  int32          `json:"total"`
 }
 
 type Producto struct {
 	Nombre   string `json:"nombre"`
+	SKU      string `json:"sku,omitempty"`
 	Precio   int64  `json:"precio_venta"`
 	Costo    int64  `json:"costo"`
 	Vendible bool   `json:"vendible"`
@@ -67,7 +103,7 @@ type Datos interface {
 	Crear(context.Context, Venta, string) (Venta, error)
 	Estado(context.Context, Venta, string) (Venta, error)
 	PorID(context.Context, string) (Venta, error)
-	Listar(context.Context, int32, int32) ([]Venta, error)
+	Listar(context.Context, FiltroVentas) ([]Venta, int32, error)
 }
 
 type Productos interface {
@@ -81,6 +117,7 @@ type Stock interface {
 type Servicio struct {
 	Datos     Datos
 	Productos Productos
+	Catalogo  CatalogoProductos
 	Stock     Stock
 }
 
@@ -154,8 +191,46 @@ func (s Servicio) PorID(ctx context.Context, id string) (Venta, error) {
 	return s.Datos.PorID(ctx, id)
 }
 
-func (s Servicio) Listar(ctx context.Context, lim, off int32) ([]Venta, error) {
-	return s.Datos.Listar(ctx, lim, off)
+func (s Servicio) Listar(ctx context.Context, filtro FiltroVentas) (PaginaVentas, error) {
+	ventas, total, err := s.Datos.Listar(ctx, filtro)
+	if err != nil {
+		return PaginaVentas{}, err
+	}
+	items := make([]VentaListado, 0, len(ventas))
+	for _, v := range ventas {
+		estado := v.Estado
+		if v.Anulada {
+			estado = "anulada"
+		} else if estado == "confirmada" {
+			estado = "emitida"
+		}
+		detalle := make([]LineaVentaResumen, 0, len(v.Detalles))
+		for _, d := range v.Detalles {
+			detalle = append(detalle, LineaVentaResumen{
+				ProductoID:     d.ProductoID,
+				SKU:            d.SKU,
+				Nombre:         d.Nombre,
+				Cantidad:       int64(d.Cantidad),
+				PrecioUnitario: d.PrecioUnitario,
+				Subtotal:       d.Subtotal,
+			})
+		}
+		items = append(items, VentaListado{
+			ID:         v.ID,
+			VendedorID: v.VendedorID,
+			Fecha:      v.Fecha,
+			MedioPago:  v.MedioPago,
+			Estado:     estado,
+			Total:      v.Total,
+			Detalle:    detalle,
+		})
+	}
+	return PaginaVentas{
+		Items:  items,
+		Pagina: filtro.Pagina,
+		Tamano: filtro.Tamano,
+		Total:  total,
+	}, nil
 }
 
 func normalizar(req Solicitud) (Solicitud, error) {
@@ -202,6 +277,7 @@ func (s Servicio) calcular(ctx context.Context, v Venta, req Solicitud) (Venta, 
 	for _, d := range v.Detalles {
 		originales[strings.ToLower(strings.TrimSpace(d.ProductoID))] = Producto{
 			Nombre:   d.Nombre,
+			SKU:      d.SKU,
 			Precio:   d.PrecioUnitario,
 			Costo:    d.CostoUnitario,
 			Vendible: true,
@@ -228,6 +304,7 @@ func (s Servicio) calcular(ctx context.Context, v Venta, req Solicitud) (Venta, 
 		v.Total += sub
 		v.Detalles = append(v.Detalles, Detalle{
 			ProductoID:     i.ProductoID,
+			SKU:            p.SKU,
 			Nombre:         p.Nombre,
 			Cantidad:       i.Cantidad,
 			PrecioUnitario: p.Precio,

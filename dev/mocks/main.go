@@ -45,7 +45,9 @@ func rutas(abrir func(any, map[string]int64) func()) *http.ServeMux {
 	token := func() string {
 		cabecera, _ := json.Marshal(map[string]string{"alg": "EdDSA", "kid": "dev", "typ": "JWT"})
 		ahora := time.Now()
-		datos, _ := json.Marshal(map[string]any{"iss": emisor, "aud": audiencia, "sub": usuario, "iat": ahora.Unix(), "exp": ahora.Add(time.Hour).Unix(), "permisos": []string{"ventas:operar", "ventas:consultar"}})
+		// En la integración local el mismo usuario de prueba opera Registro-ventas
+		// y Stock. Este mock y sus permisos son exclusivos de desarrollo.
+		datos, _ := json.Marshal(map[string]any{"iss": emisor, "aud": audiencia, "sub": usuario, "iat": ahora.Unix(), "exp": ahora.Add(time.Hour).Unix(), "permisos": []string{"ventas:operar", "ventas:consultar", "stock:operar", "stock:consultar"}})
 		mensaje := codificar(cabecera) + "." + codificar(datos)
 		return mensaje + "." + codificar(ed25519.Sign(privada, []byte(mensaje)))
 	}
@@ -81,7 +83,7 @@ func rutas(abrir func(any, map[string]int64) func()) *http.ServeMux {
 	mux.HandleFunc("GET /sesion-dev", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		http.SetCookie(w, &http.Cookie{Name: "sesion", Value: token(), Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 3600})
-		http.Redirect(w, r, "http://localhost:5140", http.StatusSeeOther)
+		http.Redirect(w, r, "http://localhost:5190", http.StatusSeeOther)
 	})
 	var mu sync.Mutex
 	saldos := map[string]int64{producto: 10, lapiz: 10}
@@ -296,7 +298,7 @@ func abrirEstado(estado any, saldos map[string]int64) func() {
 		log.Fatal(err)
 	}
 	var exclusivo bool
-	if err = db.QueryRow(ctx, "SELECT pg_try_advisory_lock(5142)").Scan(&exclusivo); err != nil || !exclusivo {
+	if err = db.QueryRow(ctx, "SELECT pg_try_advisory_lock(5192)").Scan(&exclusivo); err != nil || !exclusivo {
 		log.Fatal("No se pudo bloquear el inventario de desarrollo")
 	}
 	if _, err = db.Exec(ctx, "CREATE TABLE IF NOT EXISTS inventario_dev (id integer PRIMARY KEY, datos jsonb NOT NULL)"); err != nil {

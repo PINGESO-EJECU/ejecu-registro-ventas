@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/catalogo/productos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista productos vendibles del catálogo de Productos */
+        get: operations["listar-productos-venta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ventas": {
         parameters: {
             query?: never;
@@ -71,6 +88,7 @@ export interface components {
             precio_unitario: number;
             /** Format: uuid */
             producto_id: string;
+            sku?: string;
             /** Format: int64 */
             subtotal: number;
         };
@@ -136,6 +154,33 @@ export interface components {
             /** Format: uuid */
             producto_id: string;
         };
+        LineaVentaResumen: {
+            /** Format: int64 */
+            cantidad: number;
+            nombre: string;
+            /** Format: int64 */
+            precio_unitario: number;
+            /** Format: uuid */
+            producto_id: string;
+            sku: string;
+            /** Format: int64 */
+            subtotal: number;
+        };
+        PaginaVentas: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PaginaVentas.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["VentaListado"][] | null;
+            /** Format: int32 */
+            pagina: number;
+            /** Format: int32 */
+            tamano: number;
+            /** Format: int32 */
+            total: number;
+        };
         Precio: {
             /**
              * Format: uri
@@ -146,6 +191,13 @@ export interface components {
             nombre: string;
             /** Format: int64 */
             precio_venta: number;
+        };
+        ProductoCatalogo: {
+            id: string;
+            nombre: string;
+            /** Format: int64 */
+            precio_venta: number;
+            sku: string;
         };
         Solicitud: {
             /**
@@ -179,6 +231,19 @@ export interface components {
             vendedor_id: string;
             version: string;
         };
+        VentaListado: {
+            detalle: components["schemas"]["LineaVentaResumen"][] | null;
+            estado: string;
+            /** Format: date-time */
+            fecha: string;
+            /** Format: uuid */
+            id: string;
+            medio_pago: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: uuid */
+            vendedor_id: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -188,11 +253,71 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "listar-productos-venta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductoCatalogo"][] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "listar-ventas": {
         parameters: {
             query?: {
-                limite?: number;
-                desplazamiento?: number;
+                /** @description Inicio del intervalo, inclusivo (RFC 3339) */
+                desde?: string;
+                /** @description Fin del intervalo, exclusivo (RFC 3339) */
+                hasta?: string;
+                pagina?: number;
+                tamano?: number;
             };
             header?: never;
             path?: never;
@@ -206,7 +331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Venta"][] | null;
+                    "application/json": components["schemas"]["PaginaVentas"];
                 };
             };
             /** @description Unauthorized */
