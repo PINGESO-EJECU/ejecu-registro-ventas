@@ -38,11 +38,11 @@ func TestVentaE2E(t *testing.T) {
 	pedir("POST", "/api/ventas", cuerpoVenta, 201, &repetida)
 	pedir("POST", "/api/ventas", strings.Replace(cuerpoVenta, "debito", "credito", 1), 409, nil)
 	pedir("GET", "/api/ventas/"+venta.ID, "", 200, &consultada)
-	var lista []service.Venta
+	var lista service.PaginaVentas
 	pedir("GET", "/api/ventas", "", 200, &lista)
 	if venta.ID == "" || venta.Estado != "confirmada" || venta.Total != 3000 || len(venta.Detalles) != 1 ||
-		repetida.ID != venta.ID || consultada.ID != venta.ID || len(lista) != 1 || lista[0].ID != venta.ID || descuentos.Load() != 1 {
-		t.Fatalf("Venta inconsistente: %+v, repetida=%s, consultada=%s, lista=%v, descuentos=%d", venta, repetida.ID, consultada.ID, lista, descuentos.Load())
+		repetida.ID != venta.ID || consultada.ID != venta.ID || lista.Total != 1 || len(lista.Items) != 1 || lista.Items[0].ID != venta.ID || descuentos.Load() != 1 {
+		t.Fatalf("Venta inconsistente: %+v, repetida=%s, consultada=%s, lista=%+v, descuentos=%d", venta, repetida.ID, consultada.ID, lista, descuentos.Load())
 	}
 
 	path := "/api/ventas/" + venta.ID
