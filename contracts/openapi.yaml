@@ -35,6 +35,8 @@ components:
         producto_id:
           format: uuid
           type: string
+        sku:
+          type: string
         subtotal:
           format: int64
           type: integer
@@ -140,6 +142,64 @@ components:
       required:
         - producto_id
         - cantidad
+      type: object
+    LineaVentaResumen:
+      additionalProperties: false
+      properties:
+        cantidad:
+          format: int64
+          type: integer
+        nombre:
+          type: string
+        precio_unitario:
+          format: int64
+          type: integer
+        producto_id:
+          format: uuid
+          type: string
+        sku:
+          type: string
+        subtotal:
+          format: int64
+          type: integer
+      required:
+        - producto_id
+        - sku
+        - nombre
+        - cantidad
+        - precio_unitario
+        - subtotal
+      type: object
+    PaginaVentas:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/api/schemas/PaginaVentas.json
+          format: uri
+          readOnly: true
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/VentaListado"
+          type:
+            - array
+            - "null"
+        pagina:
+          format: int32
+          type: integer
+        tamano:
+          format: int32
+          type: integer
+        total:
+          format: int32
+          type: integer
+      required:
+        - items
+        - pagina
+        - tamano
+        - total
       type: object
     Precio:
       additionalProperties: false
@@ -253,6 +313,40 @@ components:
         - total
         - detalles
       type: object
+    VentaListado:
+      additionalProperties: false
+      properties:
+        detalle:
+          items:
+            $ref: "#/components/schemas/LineaVentaResumen"
+          type:
+            - array
+            - "null"
+        estado:
+          type: string
+        fecha:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        medio_pago:
+          type: string
+        total:
+          format: int64
+          type: integer
+        vendedor_id:
+          format: uuid
+          type: string
+      required:
+        - id
+        - vendedor_id
+        - fecha
+        - medio_pago
+        - estado
+        - total
+        - detalle
+      type: object
   securitySchemes:
     sesion:
       in: cookie
@@ -309,33 +403,43 @@ paths:
     get:
       operationId: listar-ventas
       parameters:
+        - description: Inicio del intervalo, inclusivo (RFC 3339)
+          explode: false
+          in: query
+          name: desde
+          schema:
+            description: Inicio del intervalo, inclusivo (RFC 3339)
+            type: string
+        - description: Fin del intervalo, exclusivo (RFC 3339)
+          explode: false
+          in: query
+          name: hasta
+          schema:
+            description: Fin del intervalo, exclusivo (RFC 3339)
+            type: string
         - explode: false
           in: query
-          name: limite
+          name: pagina
+          schema:
+            default: 1
+            format: int32
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: tamano
           schema:
             default: 50
             format: int32
             maximum: 100
             minimum: 1
             type: integer
-        - explode: false
-          in: query
-          name: desplazamiento
-          schema:
-            default: 0
-            format: int32
-            minimum: 0
-            type: integer
       responses:
         "200":
           content:
             application/json:
               schema:
-                items:
-                  $ref: "#/components/schemas/Venta"
-                type:
-                  - array
-                  - "null"
+                $ref: "#/components/schemas/PaginaVentas"
           description: OK
         "401":
           content:
