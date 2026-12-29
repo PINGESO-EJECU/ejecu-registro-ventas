@@ -23,25 +23,36 @@ WHERE venta_id = $1
 ORDER BY producto_id;
 
 -- name: CrearDetalle :exec
--- Inserta una linea del detalle con el precio y costo historicos congelados.
+-- Inserta una linea del detalle con el precio, costo y SKU historicos congelados.
 INSERT INTO detalles_venta (
   venta_id,
   producto_id,
+  sku,
   nombre,
   cantidad,
   precio_unitario,
   costo_unitario,
   subtotal
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: Listar :many
--- Lista ventas confirmadas que no hayan sido anuladas logicamente.
+-- Lista ventas confirmadas (incluyendo anuladas logicamente para historial)
+-- dentro del rango opcional [desde, hasta).
 SELECT * FROM ventas
 WHERE estado = 'confirmada'
-  AND anulada_en IS NULL
+  AND (sqlc.narg('desde')::timestamptz IS NULL OR fecha >= sqlc.narg('desde')::timestamptz)
+  AND (sqlc.narg('hasta')::timestamptz IS NULL OR fecha < sqlc.narg('hasta')::timestamptz)
 ORDER BY fecha DESC, id DESC
 LIMIT $1 OFFSET $2;
+
+-- name: ContarVentas :one
+-- Cuenta el total de ventas confirmadas (incluyendo anuladas logicamente)
+-- dentro del rango opcional [desde, hasta).
+SELECT COUNT(*)::int FROM ventas
+WHERE estado = 'confirmada'
+  AND (sqlc.narg('desde')::timestamptz IS NULL OR fecha >= sqlc.narg('desde')::timestamptz)
+  AND (sqlc.narg('hasta')::timestamptz IS NULL OR fecha < sqlc.narg('hasta')::timestamptz);
 
 -- name: CambiarEstado :one
 -- Solo permite transicionar desde 'pendiente' (evita sobreescribir ventas ya

@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"registro-ventas/internal/repository"
 	"registro-ventas/internal/service"
@@ -21,9 +24,9 @@ func cargar(ctx context.Context, tx pgx.Tx, r repository.Venta) (service.Venta, 
 	if e != nil {
 		return service.Venta{}, e
 	}
-	v := service.Venta{ID: r.ID, VendedorID: r.VendedorID, Fecha: r.Fecha.Time, MedioPago: r.MedioPago, Estado: r.Estado, Total: r.Total, Huella: r.Huella, Detalles: []service.Detalle{}}
+	v := service.Venta{ID: r.ID, VendedorID: r.VendedorID, Fecha: r.Fecha.Time, MedioPago: r.MedioPago, Estado: r.Estado, Total: r.Total, Anulada: r.AnuladaEn.Valid, Huella: r.Huella, Detalles: []service.Detalle{}}
 	for _, d := range ds {
-		v.Detalles = append(v.Detalles, service.Detalle{ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
+		v.Detalles = append(v.Detalles, service.Detalle{ProductoID: d.ProductoID, SKU: d.Sku, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
 	}
 	v.Version = v.Revision()
 	if v.Estado == "confirmada" {
@@ -58,26 +61,39 @@ func (s Store) leerVenta(ctx context.Context, buscar func(*repository.Queries) (
 	}
 	return cargar(ctx, tx, r)
 }
-func (s Store) Listar(ctx context.Context, lim, off int32) ([]service.Venta, error) {
+func aTimestamptz(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
+}
+func (s Store) Listar(ctx context.Context, filtro service.FiltroVentas) ([]service.Venta, int32, error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer tx.Rollback(ctx)
 	q := repository.New(tx)
-	rs, e := q.Listar(ctx, repository.ListarParams{Limit: lim, Offset: off})
+	desde := aTimestamptz(filtro.Desde)
+	hasta := aTimestamptz(filtro.Hasta)
+	total, err := q.ContarVentas(ctx, repository.ContarVentasParams{Desde: desde, Hasta: hasta})
+	if err != nil {
+		return nil, 0, err
+	}
+	offset := (filtro.Pagina - 1) * filtro.Tamano
+	rs, e := q.Listar(ctx, repository.ListarParams{Limit: filtro.Tamano, Offset: offset, Desde: desde, Hasta: hasta})
 	if e != nil {
-		return nil, e
+		return nil, 0, e
 	}
 	out := []service.Venta{}
 	for _, r := range rs {
 		v, e := cargar(ctx, tx, r)
 		if e != nil {
-			return nil, e
+			return nil, 0, e
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	return out, total, nil
 }
 func (s Store) Crear(ctx context.Context, v service.Venta, k string) (service.Venta, error) {
 	tx, e := s.Pool.Begin(ctx)
@@ -156,7 +172,7 @@ func (s Store) Estado(ctx context.Context, v service.Venta, estado string) (serv
 
 func guardarDetalles(ctx context.Context, q *repository.Queries, id string, v service.Venta) error {
 	for _, d := range v.Detalles {
-		e := q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: id, ProductoID: d.ProductoID, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
+		e := q.CrearDetalle(ctx, repository.CrearDetalleParams{VentaID: id, ProductoID: d.ProductoID, Sku: d.SKU, Nombre: d.Nombre, Cantidad: d.Cantidad, PrecioUnitario: d.PrecioUnitario, CostoUnitario: d.CostoUnitario, Subtotal: d.Subtotal})
 		if e != nil {
 			return e
 		}
