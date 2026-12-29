@@ -126,7 +126,7 @@ export function ListaVentas({
       {aviso && <output className="text-green-800">{aviso}</output>}
       {(lista.isFetching || cargandoCambio) && <output>Cargando ventas…</output>}
       {lista.error && <p role="alert">{lista.error.message}</p>}
-      {!lista.isFetching && lista.data && items.length === 0 && (
+      {lista.data && items.length === 0 && (
         <p>No hay ventas en esta página.</p>
       )}
       {items.map((v) => (
