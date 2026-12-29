@@ -28,7 +28,7 @@ type Paginacion struct {
 	Desde  string `query:"desde" doc:"Inicio del intervalo, inclusivo (RFC 3339)"`
 	Hasta  string `query:"hasta" doc:"Fin del intervalo, exclusivo (RFC 3339)"`
 	Pagina int32  `query:"pagina" default:"1" minimum:"1"`
-	Tamano int32  `query:"tamano" default:"50" minimum:"1" maximum:"100"`
+	Tamano int32  `query:"tamano" default:"50" minimum:"1" maximum:"200"`
 }
 type Lista struct{ Body service.PaginaVentas }
 type claveUsuario struct{}
