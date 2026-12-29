@@ -33,6 +33,7 @@ type ClavesEliminada struct {
 type DetallesVentum struct {
 	VentaID        string
 	ProductoID     string
+	Sku            string
 	Nombre         string
 	Cantidad       int32
 	PrecioUnitario int64

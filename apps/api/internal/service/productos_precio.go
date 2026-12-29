@@ -46,7 +46,7 @@ func (p ProductosConPrecio) Obtener(ctx context.Context, id string) (Producto, e
 	if f.Nombre == "" || f.Costo < 0 || f.PrecioVenta == nil || *f.PrecioVenta <= 0 {
 		return Producto{}, ErrExterno
 	}
-	return Producto{Nombre: f.Nombre, Costo: f.Costo, Precio: *f.PrecioVenta, Vendible: true}, nil
+	return Producto{Nombre: f.Nombre, SKU: f.SKU, Costo: f.Costo, Precio: *f.PrecioVenta, Vendible: true}, nil
 }
 
 var _ Productos = ProductosConPrecio{}

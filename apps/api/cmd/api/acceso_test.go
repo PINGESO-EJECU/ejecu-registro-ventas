@@ -43,8 +43,8 @@ type lecturasPrueba struct{ service.Datos }
 func (lecturasPrueba) PorID(context.Context, string) (service.Venta, error) {
 	return service.Venta{}, service.ErrNoExiste
 }
-func (lecturasPrueba) Listar(context.Context, int32, int32) ([]service.Venta, error) {
-	return []service.Venta{}, nil
+func (lecturasPrueba) Listar(context.Context, service.FiltroVentas) ([]service.Venta, int32, error) {
+	return []service.Venta{}, 0, nil
 }
 
 func TestAcceso(t *testing.T) {

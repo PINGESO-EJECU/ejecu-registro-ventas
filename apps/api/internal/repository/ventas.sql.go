@@ -7,6 +7,8 @@ package repository
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const anularVenta = `-- name: AnularVenta :one
@@ -121,22 +123,45 @@ func (q *Queries) CambiarEstado(ctx context.Context, arg CambiarEstadoParams) (V
 	return i, err
 }
 
+const contarVentas = `-- name: ContarVentas :one
+SELECT COUNT(*)::int FROM ventas
+WHERE estado = 'confirmada'
+  AND ($1::timestamptz IS NULL OR fecha >= $1::timestamptz)
+  AND ($2::timestamptz IS NULL OR fecha < $2::timestamptz)
+`
+
+type ContarVentasParams struct {
+	Desde pgtype.Timestamptz
+	Hasta pgtype.Timestamptz
+}
+
+// Cuenta el total de ventas confirmadas (incluyendo anuladas logicamente)
+// dentro del rango opcional [desde, hasta).
+func (q *Queries) ContarVentas(ctx context.Context, arg ContarVentasParams) (int32, error) {
+	row := q.db.QueryRow(ctx, contarVentas, arg.Desde, arg.Hasta)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
 const crearDetalle = `-- name: CrearDetalle :exec
 INSERT INTO detalles_venta (
   venta_id,
   producto_id,
+  sku,
   nombre,
   cantidad,
   precio_unitario,
   costo_unitario,
   subtotal
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CrearDetalleParams struct {
 	VentaID        string
 	ProductoID     string
+	Sku            string
 	Nombre         string
 	Cantidad       int32
 	PrecioUnitario int64
@@ -144,11 +169,12 @@ type CrearDetalleParams struct {
 	Subtotal       int64
 }
 
-// Inserta una linea del detalle con el precio y costo historicos congelados.
+// Inserta una linea del detalle con el precio, costo y SKU historicos congelados.
 func (q *Queries) CrearDetalle(ctx context.Context, arg CrearDetalleParams) error {
 	_, err := q.db.Exec(ctx, crearDetalle,
 		arg.VentaID,
 		arg.ProductoID,
+		arg.Sku,
 		arg.Nombre,
 		arg.Cantidad,
 		arg.PrecioUnitario,
@@ -201,7 +227,7 @@ func (q *Queries) CrearVenta(ctx context.Context, arg CrearVentaParams) (Venta, 
 }
 
 const detalles = `-- name: Detalles :many
-SELECT venta_id, producto_id, nombre, cantidad, precio_unitario, costo_unitario, subtotal FROM detalles_venta
+SELECT venta_id, producto_id, sku, nombre, cantidad, precio_unitario, costo_unitario, subtotal FROM detalles_venta
 WHERE venta_id = $1
 ORDER BY producto_id
 `
@@ -219,6 +245,7 @@ func (q *Queries) Detalles(ctx context.Context, ventaID string) ([]DetallesVentu
 		if err := rows.Scan(
 			&i.VentaID,
 			&i.ProductoID,
+			&i.Sku,
 			&i.Nombre,
 			&i.Cantidad,
 			&i.PrecioUnitario,
@@ -238,7 +265,8 @@ func (q *Queries) Detalles(ctx context.Context, ventaID string) ([]DetallesVentu
 const listar = `-- name: Listar :many
 SELECT id, vendedor_id, clave, huella, fecha, medio_pago, estado, total, app_id, version, anulada_en FROM ventas
 WHERE estado = 'confirmada'
-  AND anulada_en IS NULL
+  AND ($3::timestamptz IS NULL OR fecha >= $3::timestamptz)
+  AND ($4::timestamptz IS NULL OR fecha < $4::timestamptz)
 ORDER BY fecha DESC, id DESC
 LIMIT $1 OFFSET $2
 `
@@ -246,11 +274,14 @@ LIMIT $1 OFFSET $2
 type ListarParams struct {
 	Limit  int32
 	Offset int32
+	Desde  pgtype.Timestamptz
+	Hasta  pgtype.Timestamptz
 }
 
-// Lista ventas confirmadas que no hayan sido anuladas logicamente.
+// Lista ventas confirmadas (incluyendo anuladas logicamente para historial)
+// dentro del rango opcional [desde, hasta).
 func (q *Queries) Listar(ctx context.Context, arg ListarParams) ([]Venta, error) {
-	rows, err := q.db.Query(ctx, listar, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listar, arg.Limit, arg.Offset, arg.Desde, arg.Hasta)
 	if err != nil {
 		return nil, err
 	}

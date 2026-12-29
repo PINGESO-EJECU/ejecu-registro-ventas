@@ -28,7 +28,28 @@ const venta: Venta = {
 }
 function mostrar(vista: ReactNode, ventas: Venta[] = []) {
   const cliente = new QueryClient()
-  cliente.setQueryData(["ventas", "", 0], ventas)
+  const items = ventas.slice(0, 10).map((v) => ({
+    id: v.id,
+    vendedor_id: v.vendedor_id,
+    fecha: v.fecha,
+    medio_pago: v.medio_pago,
+    estado: v.estado === "confirmada" ? "emitida" : v.estado,
+    total: v.total,
+    detalle: (v.detalles ?? []).map((d) => ({
+      producto_id: d.producto_id,
+      sku: d.sku ?? "",
+      nombre: d.nombre,
+      cantidad: d.cantidad,
+      precio_unitario: d.precio_unitario,
+      subtotal: d.subtotal,
+    })),
+  }))
+  cliente.setQueryData(["ventas", "", 1], {
+    items,
+    pagina: 1,
+    tamano: 10,
+    total: ventas.length,
+  })
   return renderToStaticMarkup(
     <QueryClientProvider client={cliente}>{vista}</QueryClientProvider>,
   )
@@ -60,17 +81,15 @@ it("distingue un catálogo vacío y un listado sin resultados", () => {
   expect(html).toContain("No hay productos disponibles")
   expect(html).toContain("No hay ventas")
 })
-it("pagina el listado y permite solo la acción pendiente", () => {
+it("pagina el listado usando pagina y total de PaginaVentas", () => {
   const ventas = Array.from({ length: 11 }, (_, i) => ({
     ...venta,
     id: String(i),
-    cambio_pendiente: { usuario: "yo", productos: null, borrar: true },
   }))
   const html = mostrar(<RegistroVenta urlBase="" puedeOperar />, ventas)
   expect(html.match(/<article/g)).toHaveLength(10)
   expect(html).toContain("Siguiente")
-  expect(html).toContain("Sincronización pendiente")
-  expect(html).not.toContain("Editar venta")
+  expect(html).toContain("Página 1 de 2")
 })
 it("el editor conserva el precio histórico aunque cambie el catálogo", () => {
   for (const productos of [productosDemo, undefined]) {

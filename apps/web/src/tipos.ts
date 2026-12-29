@@ -88,6 +88,7 @@ export interface components {
             precio_unitario: number;
             /** Format: uuid */
             producto_id: string;
+            sku?: string;
             /** Format: int64 */
             subtotal: number;
         };
@@ -153,6 +154,33 @@ export interface components {
             /** Format: uuid */
             producto_id: string;
         };
+        LineaVentaResumen: {
+            /** Format: int64 */
+            cantidad: number;
+            nombre: string;
+            /** Format: int64 */
+            precio_unitario: number;
+            /** Format: uuid */
+            producto_id: string;
+            sku: string;
+            /** Format: int64 */
+            subtotal: number;
+        };
+        PaginaVentas: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PaginaVentas.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["VentaListado"][] | null;
+            /** Format: int32 */
+            pagina: number;
+            /** Format: int32 */
+            tamano: number;
+            /** Format: int32 */
+            total: number;
+        };
         Precio: {
             /**
              * Format: uri
@@ -202,6 +230,19 @@ export interface components {
             /** Format: uuid */
             vendedor_id: string;
             version: string;
+        };
+        VentaListado: {
+            detalle: components["schemas"]["LineaVentaResumen"][] | null;
+            estado: string;
+            /** Format: date-time */
+            fecha: string;
+            /** Format: uuid */
+            id: string;
+            medio_pago: string;
+            /** Format: int64 */
+            total: number;
+            /** Format: uuid */
+            vendedor_id: string;
         };
     };
     responses: never;
@@ -271,8 +312,12 @@ export interface operations {
     "listar-ventas": {
         parameters: {
             query?: {
-                limite?: number;
-                desplazamiento?: number;
+                /** @description Inicio del intervalo, inclusivo (RFC 3339) */
+                desde?: string;
+                /** @description Fin del intervalo, exclusivo (RFC 3339) */
+                hasta?: string;
+                pagina?: number;
+                tamano?: number;
             };
             header?: never;
             path?: never;
@@ -286,7 +331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Venta"][] | null;
+                    "application/json": components["schemas"]["PaginaVentas"];
                 };
             };
             /** @description Unauthorized */

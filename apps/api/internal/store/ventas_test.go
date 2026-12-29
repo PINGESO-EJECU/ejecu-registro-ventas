@@ -35,7 +35,7 @@ func TestBaseNoDisponibleNoIniciaMovimientos(t *testing.T) {
 	v := service.Venta{ID: idPrueba}
 	_, lectura := s.PorID(ctx, idPrueba)
 	_, clave := s.PorClave(ctx, idPrueba, "alta")
-	_, lista := s.Listar(ctx, 10, 0)
+	_, _, lista := s.Listar(ctx, service.FiltroVentas{Pagina: 1, Tamano: 10})
 	_, alta := s.Crear(ctx, v, "alta")
 	_, estado := s.Estado(ctx, v, "confirmada")
 	_, cambio := s.Cambiar(ctx, idPrueba, "v1", service.CambioPendiente{Borrar: true}, nil)

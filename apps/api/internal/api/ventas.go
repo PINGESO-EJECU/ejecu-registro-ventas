@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -11,7 +12,7 @@ import (
 )
 
 const (
-	rutaVenta          = "/api/ventas/{id}"
+	rutaVenta           = "/api/ventas/{id}"
 	permisoVentasOperar = "ventas:operar"
 )
 
@@ -24,10 +25,12 @@ type Consulta struct {
 	ID string `path:"id" format:"uuid"`
 }
 type Paginacion struct {
-	Limite         int32 `query:"limite" default:"50" minimum:"1" maximum:"100"`
-	Desplazamiento int32 `query:"desplazamiento" default:"0" minimum:"0"`
+	Desde  string `query:"desde" doc:"Inicio del intervalo, inclusivo (RFC 3339)"`
+	Hasta  string `query:"hasta" doc:"Fin del intervalo, exclusivo (RFC 3339)"`
+	Pagina int32  `query:"pagina" default:"1" minimum:"1"`
+	Tamano int32  `query:"tamano" default:"50" minimum:"1" maximum:"100"`
 }
-type Lista struct{ Body []service.Venta }
+type Lista struct{ Body service.PaginaVentas }
 type claveUsuario struct{}
 
 func ConUsuario(ctx context.Context, u string) context.Context {
@@ -74,10 +77,28 @@ func Registrar(a huma.API, s service.Servicio, auth Autenticacion) {
 	})
 	listar := auth.proteger(a, "ventas:consultar", huma.Operation{
 		OperationID: "listar-ventas", Method: http.MethodGet, Path: "/api/ventas",
-		Errors: []int{401, 403},
+		Errors: []int{401, 403, 422},
 	})
 	huma.Register(a, listar, func(ctx context.Context, in *Paginacion) (*Lista, error) {
-		v, e := s.Listar(ctx, in.Limite, in.Desplazamiento)
+		filtro := service.FiltroVentas{Pagina: in.Pagina, Tamano: in.Tamano}
+		if in.Desde != "" {
+			t, err := time.Parse(time.RFC3339Nano, in.Desde)
+			if err != nil {
+				return nil, huma.Error422UnprocessableEntity("parámetro 'desde' inválido: debe ser RFC 3339")
+			}
+			filtro.Desde = &t
+		}
+		if in.Hasta != "" {
+			t, err := time.Parse(time.RFC3339Nano, in.Hasta)
+			if err != nil {
+				return nil, huma.Error422UnprocessableEntity("parámetro 'hasta' inválido: debe ser RFC 3339")
+			}
+			filtro.Hasta = &t
+		}
+		if filtro.Desde != nil && filtro.Hasta != nil && !filtro.Hasta.After(*filtro.Desde) {
+			return nil, huma.Error422UnprocessableEntity("'hasta' debe ser posterior a 'desde'")
+		}
+		v, e := s.Listar(ctx, filtro)
 		if e != nil {
 			return nil, problema(e)
 		}

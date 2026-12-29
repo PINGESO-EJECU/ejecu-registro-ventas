@@ -24,10 +24,10 @@ El JWT debe estar firmado con una clave publicada por el JWKS configurado, usar 
 
 Para habilitar una integración, solicite al operador del entorno: URL base de la API, URL y parámetros de acceso al proveedor de identidad, issuer, audience, permisos que recibirá el cliente o usuario, UUID/identidad que se usará como sub, y contactos/política de renovación y revocación. En producción, el servicio valida issuer, audience, expiración, firma, algoritmo y permiso requerido en cada solicitud.
 
-**Solo en desarrollo local:** el simulador incluido expone GET http://localhost:5142/token, que devuelve un objeto con el campo token para pruebas manuales. El token dura una hora, representa un vendedor de prueba y tiene ambos permisos. Por ejemplo:
+**Solo en desarrollo local:** el simulador incluido expone GET http://localhost:5192/token, que devuelve un objeto con el campo token para pruebas manuales. El token dura una hora, representa un vendedor de prueba y tiene ambos permisos. Por ejemplo:
 
 ```bash
-TOKEN=$(curl -s http://localhost:5142/token | jq -r .token)
+TOKEN=$(curl -s http://localhost:5192/token | jq -r .token)
 curl "$BASE_URL/api/ventas" -H "Authorization: Bearer $TOKEN"
 ```
 

@@ -129,20 +129,43 @@ export function handlers() {
     }),
     http.get("*/api/ventas", ({ request }) => {
       const query = new URL(request.url).searchParams
-      const limite = Number(query.get("limite") ?? 50)
-      const desde = Number(query.get("desplazamiento") ?? 0)
+      const pagina = Number(query.get("pagina") ?? 1)
+      const tamano = Number(query.get("tamano") ?? 50)
       if (
-        !Number.isInteger(limite) ||
-        limite < 1 ||
-        limite > 100 ||
-        !Number.isInteger(desde) ||
-        desde < 0
+        !Number.isInteger(pagina) ||
+        pagina < 1 ||
+        !Number.isInteger(tamano) ||
+        tamano < 1 ||
+        tamano > 100
       ) {
         return problema(422, "Paginación inválida")
       }
-      return HttpResponse.json(
-        [...ventas.values()].reverse().slice(desde, desde + limite),
-      )
+      const todas = [...ventas.values()].reverse()
+      const inicio = (pagina - 1) * tamano
+      const items: components["schemas"]["VentaListado"][] = todas
+        .slice(inicio, inicio + tamano)
+        .map((v) => ({
+          id: v.id,
+          vendedor_id: v.vendedor_id,
+          fecha: v.fecha,
+          medio_pago: v.medio_pago,
+          estado: v.estado === "confirmada" ? "emitida" : v.estado,
+          total: v.total,
+          detalle: (v.detalles ?? []).map((d) => ({
+            producto_id: d.producto_id,
+            sku: d.sku ?? "",
+            nombre: d.nombre,
+            cantidad: d.cantidad,
+            precio_unitario: d.precio_unitario,
+            subtotal: d.subtotal,
+          })),
+        }))
+      return HttpResponse.json({
+        items,
+        pagina,
+        tamano,
+        total: todas.length,
+      })
     }),
     http.get("*/api/ventas/:id", ({ params }) => {
       const venta = ventas.get(String(params.id))
